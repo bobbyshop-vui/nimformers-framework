@@ -7,9 +7,9 @@ import block_decode
 # CONFIGURATION
 # =============================================================================
 const
-  CHECKPOINT_PATH* = "test/spectron/models/hrm-eos/finetune.nimq"
-  BPE_TOKENIZER_PATH* = "test/spectron/data/scale5b/tokenizer.json"
-  MAX_NEW_TOKENS* = 128
+  CHECKPOINT_PATH* = DefaultDecodeCheckpoint
+  BPE_TOKENIZER_PATH* = DefaultDecodeTokenizer
+  MAX_NEW_TOKENS* = 128  # default for --max-tokens
   DEFAULT_TEMPERATURE* = 0'f32  # 0 selects confidence-guided parallel block generation
   DEFAULT_BLOCK* = 16
   DEFAULT_CONTEXT* = 128
@@ -19,10 +19,12 @@ const
 Usage: test_inferencespectron [options]
   --checkpoint=PATH  Checkpoint (default test/spectron/models/hrm-eos/finetune.nimq)
   --tokenizer=PATH   BPE tokenizer (default test/spectron/data/scale5b/tokenizer.json)
+  --max-tokens=128   Most new tokens per reply (a multiple of --block for block generation)
   --temperature=0    0 answers with confidence-guided parallel block generation, which
                      gives the greedy reply; above 0 samples one token per forward pass
-  --block=16         Positions generated in parallel per block (must divide 128)
-  --context=128      Window: the last context-block tokens plus the block
+  --block=16         Positions generated in parallel per block
+  --context=128      Window the model reads: the last context-block tokens plus the block
+                     in block generation, the last context tokens when sampling
   --tau=0.9          Confidence needed to lock a draft (0.5 < tau <= 1)
 """
 
@@ -59,30 +61,32 @@ proc generateWithHistory(
   model: NimformerModelSpectron,
   history: seq[int],
   maxNewTokens: int,
+  context: int,
   ctx: Backend,
   temperature: float32,
-  seed: int64
+  seed: int64,
+  plan: SpectronDecodePlan
 ): seq[int] =
-  ## Samples one token per forward pass over the whole history.
+  ## Samples one token per forward pass over the last `context` tokens, so a long
+  ## reply never feeds the model a longer window than block generation does.
   var rng = initRand(seed)
   result = history
   for _ in 0 ..< maxNewTokens:
-    let logits = model.forward(result, ctx)
-    let T = logits.shape[0]
-    let V = logits.shape[1]
-    let lastLogits = logits.data[(T - 1) * V ..< T * V]
-    let nextId = sampleFromLogits(lastLogits, temperature, rng)
+    let window = result[max(0, result.len - context) .. ^1]
+    let logits = model.decodeLogits(@[window], window.high, 1, ctx, plan)
+    let nextId = sampleFromLogits(logits.data, temperature, rng)
     result.add(nextId)
     let eos = model.eosTokenId
     if nextId == (if eos >= 0: eos else: 0):
       break
 
-proc blockReply(model: NimformerModelSpectron, history: seq[int], blockSize, context: int,
-                tau: float32, seed: int64, ctx: Backend, stats: var BlockDecodeStats): seq[int] =
+proc blockReply(model: NimformerModelSpectron, history: seq[int],
+                maxTokens, blockSize, context: int, tau: float32, seed: int64, ctx: Backend,
+                stats: var BlockDecodeStats, plan: SpectronDecodePlan): seq[int] =
   ## Confidence-guided parallel block generation. Verification keeps the reply
   ## equal to greedy decoding, and the reply ends at a verified EOS.
-  result = model.blockDecode(@[history], MAX_NEW_TOKENS, context, blockSize,
-                             bpConfidence, tau, seed, ctx, stats)[0]
+  result = model.blockDecode(@[history], maxTokens, context, blockSize,
+                             bpConfidence, tau, seed, ctx, stats, plan = plan)[0]
   if model.eosTokenId < 0:
     # Checkpoints without EOS stop at ID 0, as in the sampled path.
     for i in history.len ..< result.len:
@@ -96,6 +100,7 @@ proc blockReply(model: NimformerModelSpectron, history: seq[int], blockSize, con
 when isMainModule:
   var checkpointPath = CHECKPOINT_PATH
   var tokenizerPath = BPE_TOKENIZER_PATH
+  var maxTokens = MAX_NEW_TOKENS
   var temperature = DEFAULT_TEMPERATURE
   var blockSize = DEFAULT_BLOCK
   var context = DEFAULT_CONTEXT
@@ -108,6 +113,7 @@ when isMainModule:
     case key
     of "checkpoint": checkpointPath = val
     of "tokenizer": tokenizerPath = val
+    of "max-tokens": maxTokens = parseInt(val)
     of "temperature": temperature = float32(parseFloat(val))
     of "block": blockSize = parseInt(val)
     of "context": context = parseInt(val)
@@ -115,8 +121,11 @@ when isMainModule:
     else: quit("Unknown option --" & key, 1)
   if not (temperature >= 0'f32) or temperature == Inf.float32:
     quit("--temperature must be 0 or a positive number", 1)
-  if blockSize < 1 or MAX_NEW_TOKENS mod blockSize != 0 or context <= blockSize:
-    quit("--block must divide " & $MAX_NEW_TOKENS & " and be smaller than --context", 1)
+  if maxTokens < 1 or context < 1:
+    quit("--max-tokens and --context must be positive", 1)
+  if temperature == 0'f32 and
+      (blockSize < 1 or maxTokens mod blockSize != 0 or context <= blockSize):
+    quit("Block generation needs a --block that divides --max-tokens and is smaller than --context", 1)
   if not (tau > 0.5'f32 and tau <= 1'f32):
     quit("--tau must be in (0.5, 1]", 1)
   setForbidCpuFallback(true)
@@ -143,11 +152,15 @@ when isMainModule:
   echo "Model loaded (trained for ", step, " steps, hrm=", model.hrmEnabled,
        ", experts=", model.expertCount, ", eos=", model.eosTokenId, ")"
   if model.blockExpertCount > 0: model.startRouteTally()
+  let plan = model.newSpectronDecodePlan(ctx, 1, context, if temperature > 0'f32: 1 else: blockSize)
+  if plan != nil:
+    echo "[decode-plan] batch=1 context=", context, " micro_kernels=", plan.decodeKernelCount
   if temperature > 0'f32:
-    echo "Generation: sampling at temperature ", temperature
+    echo "Generation: sampling at temperature ", temperature, " (max_tokens=", maxTokens,
+         " context=", context, ")"
   else:
     echo "Generation: confidence-guided parallel block generation (block=", blockSize,
-         " context=", context, " tau=", tau, ")"
+         " context=", context, " tau=", tau, " max_tokens=", maxTokens, ")"
   echo ""
   echo "Type your message and press Enter to chat (Ctrl+C or 'exit' to quit)"
   echo ""
@@ -180,10 +193,10 @@ when isMainModule:
     var stats: BlockDecodeStats
     let responseIds =
       if temperature > 0'f32:
-        model.generateWithHistory(fullInput, maxNewTokens = MAX_NEW_TOKENS, ctx = ctx,
-                                  temperature = temperature, seed = currentSeed)
+        model.generateWithHistory(fullInput, maxNewTokens = maxTokens, context = context,
+                                  ctx = ctx, temperature = temperature, seed = currentSeed, plan = plan)
       else:
-        model.blockReply(fullInput, blockSize, context, tau, currentSeed, ctx, stats)
+        model.blockReply(fullInput, maxTokens, blockSize, context, tau, currentSeed, ctx, stats, plan)
 
     let responseOnlyIds = responseIds[fullInput.len .. ^1]
     let responseText = test_nimformer.decodeBPEStr(tok, responseOnlyIds)
@@ -207,6 +220,7 @@ when isMainModule:
     conversationHistory = responseIds
     currentSeed = currentSeed + 1
 
+  plan.close()
   closeBackend(ctx)
   echo ""
   echo "Goodbye!"

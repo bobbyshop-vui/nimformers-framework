@@ -25,7 +25,7 @@ Usage: test_nimformer --dataset=DIR [options]
   --init-checkpoint=PATH   Start a new run with existing Spectron weights
   --init-tokenizer=PATH    Tokenizer for the initial weights (default Spectron BPE)
   --backend=metal         Use the specified backend (default from build)
-  --steps=6000            Additional optimizer steps (0 saves without training)
+  --steps=6000            Total optimizer step limit (0 saves without training)
   --batch=16 --seq=128    Batch size and tokens per row
   --lr=0.0012 --warmup=150 --decay-steps=500000 --curriculum-steps=4000
   --beta2=0.98          Adam second-moment decay for a new run
@@ -56,6 +56,7 @@ Usage: test_nimformer --dataset=DIR [options]
                           the first stays clean and each later input is replaced by another
                           token with a per-block rate drawn from U(0, noise)
   --eos-data=DIR          Mix complete-document endings into batches and learn EOS
+  --eos-data=off          Disable automatic EOS examples for this training stage
   --eos-rows=N            Clean ending examples per batch (default one quarter)
   --eos-weight=8         Weight assigned to true EOS targets
   --seed=1234
@@ -66,13 +67,13 @@ type
     dataset, checkpoint, initialWeights, initialTokenizer, backendName: string
     donor, checkpointHook, tensorCoreMode, resumeFrom, eosData: string
     hfRepo, hfPath, hfTokenFile: string
-    steps, batch, context, warmup, decaySteps, curriculumSteps, seed: int
+    targetStep, batch, context, warmup, decaySteps, curriculumSteps, seed: int
     evalEvery, evalBatches, logEvery, saveEvery, requantizeEvery: int
     experts, moeHidden, moeHeads, moeLayers, expertWidth, expertDepth: int
     hrmCycles, hrmLSteps, hrmLLayers, hrmSegments: int
     draftBlock, eosRows: int
     lr, gradClip, beta2, draftNoise, eosWeight: float32
-    lrSet, beta2Set, hrmOff, draftBlockSet: bool
+    lrSet, beta2Set, hrmOff, draftBlockSet, eosDisabled: bool
 
   PackedOptimizer = object
     beta2, peakLr, lrScale: float32
@@ -101,7 +102,7 @@ include eos_training
 proc packedOptions(): PackedTrainingOptions =
   result = PackedTrainingOptions(
     initialTokenizer: BPE_TOKENIZER_PATH, backendName: backend.backend,
-    steps: CFG_N_STEPS, batch: 16, context: CFG_SEQ_LEN, lr: PackedPeakLr,
+    targetStep: CFG_N_STEPS, batch: 16, context: CFG_SEQ_LEN, lr: PackedPeakLr,
     warmup: 150, decaySteps: 500_000, curriculumSteps: 4000, seed: 1234,
     beta2: 0.98, gradClip: 1, evalEvery: 500, evalBatches: 8,
     logEvery: CFG_LOG_EVERY, saveEvery: 500, moeHidden: 512, moeHeads: 8, moeLayers: 4,
@@ -139,7 +140,13 @@ proc packedOptions(): PackedTrainingOptions =
       result.draftBlock = parseInt(val)
       result.draftBlockSet = true
     of "draft-noise": result.draftNoise = float32(parseFloat(val))
-    of "eos-data": result.eosData = val
+    of "eos-data":
+      if val == "off":
+        result.eosData = ""
+        result.eosDisabled = true
+      else:
+        result.eosData = val
+        result.eosDisabled = false
     of "eos-rows": result.eosRows = parseInt(val)
     of "eos-weight": result.eosWeight = float32(parseFloat(val))
     of "backend": result.backendName = val
@@ -147,7 +154,7 @@ proc packedOptions(): PackedTrainingOptions =
       if val notin ["require", "off"]:
         raise newException(ValueError, "--tensor-cores expects require or off")
       result.tensorCoreMode = val
-    of "steps": result.steps = parseInt(val)
+    of "steps": result.targetStep = parseInt(val)
     of "batch": result.batch = parseInt(val)
     of "seq": result.context = parseInt(val)
     of "warmup": result.warmup = parseInt(val)
@@ -188,7 +195,7 @@ proc packedOptions(): PackedTrainingOptions =
   for value in [result.batch, result.context, result.decaySteps,
                 result.evalEvery, result.evalBatches, result.logEvery, result.saveEvery]:
     if value <= 0: raise newException(ValueError, "Step counts and sizes must be positive")
-  if result.steps < 0 or result.experts < 0 or result.moeHidden < 1 or result.moeHeads < 1 or
+  if result.targetStep < 0 or result.experts < 0 or result.moeHidden < 1 or result.moeHeads < 1 or
       result.moeHidden mod result.moeHeads != 0 or result.moeLayers < 1 or
       result.expertWidth < 1 or result.expertDepth < 1:
     raise newException(ValueError, "Invalid step count or MoE dimensions")
@@ -532,11 +539,6 @@ proc trainPacked() =
   var uploader: Process
   var pendingUpload = -1
   let snapshot = options.checkpoint & ".uploading"
-  if options.hfRepo.len > 0:
-    hfEnv = newStringTable(modeCaseSensitive)
-    for key, value in envPairs(): hfEnv[key] = value
-    hfEnv["HF_TOKEN"] = huggingFaceToken(options.hfTokenFile)
-    echo &"[hf] Uploading saves to {options.hfRepo}/{options.hfPath}"
   proc startUpload(step: int) =
     removeFile(snapshot)
     # The trainer replaces the checkpoint by rename, so the link stays a stable snapshot.
@@ -584,6 +586,9 @@ proc trainPacked() =
     if options.initialWeights.len != 0:
       raise newException(ValueError, "--init-checkpoint requires a new --checkpoint path")
     (model, adam, optimizer, progress, start) = resumePacked(resume, corpus.tokenizerHash)
+    if options.targetStep > 0 and start >= options.targetStep:
+      echo &"[packed] Checkpoint step {start} already meets --steps={options.targetStep}. Training skipped."
+      return
     if options.beta2Set and options.beta2 != optimizer.beta2:
       raise newException(ValueError,
         "Resuming Adam requires its saved beta2. Use --init-checkpoint to start a new optimizer.")
@@ -614,7 +619,8 @@ proc trainPacked() =
     adam = newModelAdamState(model)
   if not model.matchesBpe(corpus.vocab) or not model.useFinalNorm:
     raise newException(ValueError, "Incompatible Spectron training checkpoint")
-  let eosPath = if options.eosData.len > 0: options.eosData
+  let eosPath = if options.eosDisabled: ""
+                elif options.eosData.len > 0: options.eosData
                 elif model.hasEos: options.dataset / "eos" else: ""
   var eosCorpus: EosCorpus
   var eosRows = 0
@@ -624,6 +630,8 @@ proc trainPacked() =
     eosRows = if options.eosRows > 0: options.eosRows else: max(1, options.batch div 4)
     echo &"[eos] token_id={model.eosTokenId} clean_rows={eosRows}/{options.batch} " &
          &"target_weight={options.eosWeight} data={eosPath}"
+  elif options.eosDisabled:
+    echo "[eos] disabled for this training stage; checkpoint vocabulary is unchanged"
   # HRM is on by default for a new model. A resumed checkpoint keeps its own core.
   let newModel = resume.len == 0
   let hrmRequested = options.hrmCycles > 0 or options.hrmLSteps > 0 or
@@ -694,14 +702,14 @@ proc trainPacked() =
     if int64(start) > int64.high div tokensPerStep:
       raise newException(ValueError, "Packed training token count is too large")
     progress = PackedProgress(tokens: int64(start) * tokensPerStep, estimated: start > 0)
-  if start > int.high - options.steps or int64(options.steps) > (int64.high - progress.tokens) div tokensPerStep:
-    raise newException(ValueError, "Packed training step or token count is too large")
+  let finalStep = if options.targetStep == 0: start else: options.targetStep
+  if int64(finalStep - start) > (int64.high - progress.tokens) div tokensPerStep:
+    raise newException(ValueError, "Packed training token count is too large")
   let codeTokens = corpus.trainTokens[packedCode]
   let englishTokens = corpus.trainTokens[packedEnglish]
   let tokensPerEpoch = codeTokens + englishTokens
   let startTokens = progress.tokens
   let remaining = tokensPerEpoch - startTokens mod tokensPerEpoch
-  let finalStep = start + options.steps
   echo &"[packed] code={codeTokens} english={englishTokens} vocab={corpus.vocab} " &
        &"batch={options.batch} context={options.context}"
   echo &"[packed] tokens_per_epoch={tokensPerEpoch} tokens_per_step={tokensPerStep} " &
@@ -712,7 +720,12 @@ proc trainPacked() =
     echo "[packed] Historical token count was estimated using the resume batch and context"
   echo &"[packed] beta2={optimizer.beta2:.3f} peak_lr={optimizer.peakLr:.3e} " &
        &"lr_scale={optimizer.lrScale:.4g} requantize_every={options.requantizeEvery}"
-  if options.steps == 0:
+  if options.hfRepo.len > 0:
+    hfEnv = newStringTable(modeCaseSensitive)
+    for key, value in envPairs(): hfEnv[key] = value
+    hfEnv["HF_TOKEN"] = huggingFaceToken(options.hfTokenFile)
+    echo &"[hf] Uploading saves to {options.hfRepo}/{options.hfPath}"
+  if options.targetStep == 0:
     saveProgress(start)
     return
   if options.tensorCoreMode == "require":

@@ -146,7 +146,8 @@ proc applyPass*(b: var DraftBlock, predictions: openArray[Prediction], policy: B
 
 proc greedyBlocks*(model: NimformerModelSpectron, prompts: seq[seq[int]],
                    newTokens, context, blockSize: int, ctx: Backend,
-                   stats: var BlockDecodeStats, margins: var seq[seq[float32]]): seq[seq[int]] =
+                   stats: var BlockDecodeStats, margins: var seq[seq[float32]],
+                   plan: SpectronDecodePlan = nil): seq[seq[int]] =
   ## Reference greedy decoding: one forward call per position. `margins` gets the
   ## logit gap between the chosen token and the runner-up for every new token.
   checkArguments(prompts, newTokens, context, blockSize)
@@ -171,10 +172,10 @@ proc greedyBlocks*(model: NimformerModelSpectron, prompts: seq[seq[int]],
         while window.len < base + blockSize: window.add(window[^1])
         windows.add(move(window))
       if activeRows.len == 0: break
-      let logits = model.forwardBatch(windows, ctx)
+      let logits = model.decodeLogits(windows, base - 1 + j, 1, ctx, plan)
       inc stats.forwards
       for slot, r in activeRows:
-        let p = predict(logits, slot, base - 1 + j)
+        let p = predict(logits, slot, 0)
         generated[r].add(p.token)
         margins[r].add(p.margin)
         stopped[r] = p.token == eos
@@ -201,7 +202,8 @@ proc traceLine(blockIndex, pass: int, b: DraftBlock, tokenText: TokenText): stri
 proc blockDecode*(model: NimformerModelSpectron, prompts: seq[seq[int]],
                   newTokens, context, blockSize: int, policy: BlockPolicy, tau: float32,
                   seed: int64, ctx: Backend, stats: var BlockDecodeStats,
-                  tokenText: TokenText = nil, traceBlocks = 0): seq[seq[int]] =
+                  tokenText: TokenText = nil, traceBlocks = 0,
+                  plan: SpectronDecodePlan = nil): seq[seq[int]] =
   ## Decodes `newTokens` tokens per prompt in blocks of `blockSize` positions.
   checkArguments(prompts, newTokens, context, blockSize)
   checkTau(tau)
@@ -237,10 +239,10 @@ proc blockDecode*(model: NimformerModelSpectron, prompts: seq[seq[int]],
         windows.add(result[r][first ..< prefixLen] & blocks[r].drafts)
       if activeRows.len == 0: break
       inc pass
-      let logits = model.forwardBatch(windows, ctx)
+      let logits = model.decodeLogits(windows, base - 1, blockSize, ctx, plan)
       inc stats.forwards
       for slot, r in activeRows:
-        for j in 0 ..< blockSize: predictions[j] = predict(logits, slot, base - 1 + j)
+        for j in 0 ..< blockSize: predictions[j] = predict(logits, slot, j)
         blocks[r].applyPass(predictions, policy, tau, stats, eos)
         if r == 0 and blockIndex < traceBlocks and tokenText != nil:
           echo traceLine(blockIndex, pass, blocks[r], tokenText)
@@ -294,7 +296,8 @@ proc firstDifference*(a, b: seq[int]): int =
   if a.len != b.len: min(a.len, b.len) else: -1
 
 const
-  DefaultTokenizer = "test/spectron/data/scale5b/tokenizer.json"
+  DefaultDecodeCheckpoint* = "test/spectron/models/hrm-eos/finetune.nimq"
+  DefaultDecodeTokenizer* = "test/spectron/data/scale5b/tokenizer.json"
   DefaultPrompts = [
     "Once upon a time, there was a little girl named Lily. She loved to play in the park " &
       "with her friends. One day,",
@@ -311,7 +314,8 @@ const
     "Tom and his dog went for a walk. The sun was shining and the birds were singing. " &
       "Suddenly, Tom saw"]
   Usage = """
-Usage: block_decode --checkpoint=PATH [options]
+Usage: block_decode [options]
+  --checkpoint=PATH     Checkpoint (default test/spectron/models/hrm-eos/finetune.nimq)
   --tokenizer=PATH      BPE tokenizer (default test/spectron/data/scale5b/tokenizer.json)
   --block=16            Positions decoded in parallel per block
   --tokens=64           New tokens per prompt (a multiple of --block)
@@ -341,8 +345,9 @@ proc printSummary(label: string, stats: BlockDecodeStats, greedy: BlockDecodeSta
        &"seconds={stats.seconds:.2f} same_as_greedy={identical}"
 
 when isMainModule:
-  var checkpoint, backendName = ""
-  var tokenizerPath = DefaultTokenizer
+  var backendName = ""
+  var checkpoint = DefaultDecodeCheckpoint
+  var tokenizerPath = DefaultDecodeTokenizer
   var blockSize = 16
   var newTokens = 64
   var context = 128
@@ -376,7 +381,6 @@ when isMainModule:
     of "probe-windows": probeWindows = parseInt(val)
     of "backend": backendName = val
     else: quit("Unknown option --" & key, 1)
-  if checkpoint.len == 0: quit(Usage, 1)
   if texts.len == 0: texts = @DefaultPrompts
   setForbidCpuFallback(true)
   let tok = loadBPE(tokenizerPath)
@@ -413,18 +417,15 @@ when isMainModule:
   echo &"[block-decode] checkpoint={checkpoint} step={step} vocab={model.vocab} " &
        &"hrm={model.hrmEnabled} experts={model.expertCount} eos={model.eosTokenId} rows={prompts.len} " &
        &"prompt_tokens={keep} new_tokens={newTokens} block={blockSize} context={context} tau={tau}"
-  # Compile every window shape once so the timings measure warm kernels.
-  block warmup:
-    var length = keep
-    for _ in 0 ..< newTokens div blockSize:
-      let width = length - windowStart(length, context, blockSize) + blockSize
-      var windows = newSeq[seq[int]](prompts.len)
-      for r in 0 ..< prompts.len: windows[r] = newSeq[int](width)
-      discard model.forwardBatch(windows, ctx)
-      length += blockSize
+  checkArguments(prompts, newTokens, context, blockSize)
+  let plan = model.newSpectronDecodePlan(ctx, prompts.len, context, blockSize)
+  if plan != nil:
+    echo &"[decode-plan] batch={prompts.len} context={context} micro_kernels={plan.decodeKernelCount}"
+    # One warm-up covers every subsequent prefix length and active row count.
+    discard model.decodeLogits(prompts, keep - 1, 1, ctx, plan)
   var greedyStats: BlockDecodeStats
   var margins: seq[seq[float32]]
-  let greedy = model.greedyBlocks(prompts, newTokens, context, blockSize, ctx, greedyStats, margins)
+  let greedy = model.greedyBlocks(prompts, newTokens, context, blockSize, ctx, greedyStats, margins, plan)
   echo &"[greedy] forwards={greedyStats.forwards} " &
        &"tokens_per_forward={float64(greedyStats.written) / float64(prompts.len * greedyStats.forwards):.2f} " &
        &"seconds={greedyStats.seconds:.2f}"
@@ -434,7 +435,7 @@ when isMainModule:
   for policy in policies:
     var stats: BlockDecodeStats
     let decoded = model.blockDecode(prompts, newTokens, context, blockSize, policy, tau,
-                                    seed, ctx, stats, tokenText, traceBlocks)
+                                    seed, ctx, stats, tokenText, traceBlocks, plan)
     var same = 0
     for r in 0 ..< prompts.len:
       let at = firstDifference(decoded[r], greedy[r])
@@ -453,4 +454,5 @@ when isMainModule:
     let count = greedy[r].len - keep - ord(stopped)
     echo &"[sample] row={r} tokens={count} eos={stopped} " &
          tok.decodeBPEStr(greedy[r][keep .. ^1]).multiReplace(("\n", "\\n"))
+  plan.close()
   closeBackend(ctx)

@@ -134,7 +134,7 @@ Các repository chứa file model dùng bởi target inference:
 | [gpt2-125m](https://huggingface.co/bobbydeveloper2014/gpt2-125m) | `model.safetensors`, `model.fir` và tokenizer (`models/gpt2-125m`) | [gpt2-125m](https://github.com/bobbyshop-vui/nimformers-framework/tree/main/models/gpt2-125m) | `formers`, `download-fir-models` |
 | [huihui-moe-fir](https://huggingface.co/bobbydeveloper2014/huihui-moe-fir) | `model.fir`, trọng số và tokenizer (`models/huihui-moe-fir`) | [huihui-moe-fir](https://github.com/bobbyshop-vui/nimformers-framework/tree/main/models/huihui-moe-fir) | `formers`, `download-fir-models` |
 | [Math-SpectronNexus](https://huggingface.co/bobbydeveloper2014/Math-SpectronNexus) | Checkpoint sequence program `sequence_program.nimq` | [Math SpectronNexus](test/math_spectronnexus/README.md) | `research_sequence`, `explore_sequence`, `download-models` |
-| [bybyai-spectron](https://huggingface.co/bobbydeveloper2014/bybyai-spectron) | Checkpoint `test_nimformer` `finetune.nimq` và tokenizer BPE đi kèm | [Trainer Spectron](docs/spectron-guide.vi.md) | `run-spectron`, `download-models` |
+| [bybyai-spectron](https://huggingface.co/bobbydeveloper2014/bybyai-spectron) | Checkpoint `test_nimformer` `finetune.nimq` và tokenizer BPE đi kèm | [Trainer Spectron](docs/spectron-guide.vi.md) | `spectron-nexus inference`, `download-models` |
 
 `make download-models` tải toàn bộ các repo trên về đúng các đường dẫn đó, gồm checkpoint SpectronNexus vào `test/math_spectronnexus/models/sequence_program.nimq` và checkpoint/tokenizer `test_nimformer` vào `test/spectron/models/` (`make download-fir-models` chỉ tải nhóm FIR; cần CLI `hf` từ `pip install -U huggingface_hub`).
 
@@ -590,20 +590,21 @@ Chi tiết hơn (cấu trúc mã nguồn, luật nhận diện, phần chưa là
 
 ### Train Spectron bằng `test/spectron/test_nimformer.nim`
 
-Spectron hỗ trợ MoE với khoảng 30 triệu tham số mỗi expert và corpus 5 tỷ
-token BPE, gồm Python nguyên văn và hội thoại distill có lượt gọi tool.
-`make download` tải corpus này, và notebook
+Spectron hỗ trợ MoE với khoảng 30 triệu tham số mỗi expert và corpus 5,461 tỷ
+token BPE, gồm Python nguyên văn, JSONL Python có cấu trúc và hội thoại distill
+có lượt gọi tool. Chạy `make download` rồi `make prepare-spectron-scale-data`
+để tải và đóng gói corpus. Notebook
 [`spectron_moe_colab_t4.ipynb`](notebooks/spectron_moe_colab_t4.ipynb) train
 trên Colab T4 bằng Tensor Core, upload checkpoint mỗi 20 bước.
-[Hướng dẫn train Spectron MoE](docs/spectron-guide.vi.md#train-moe-với-5-tỷ-token)
+[Hướng dẫn train Spectron MoE](docs/spectron-guide.vi.md#train-moe-với-corpus-đóng-gói-mở-rộng)
 
 Trainer hỗ trợ corpus `uint16` gồm một tỷ token Python tự sinh và một tỷ
 token tiếng Anh. Xem cách tạo corpus, khởi tạo từ trọng số đã công bố và
 train tiếp với trạng thái Adam.
 [Hướng dẫn train Spectron với corpus đóng gói](docs/spectron-guide.vi.md#train-với-bộ-dữ-liệu-đã-đóng-gói)
 
-Đây là chương trình training Spectron. `make run` compile/chạy, đọc Dolly
-và sáu JSONL Python/Nim dưới `test/spectron/`, train/load BPE byte-level,
+`make spectron-nexus training` biên dịch và chạy trainer. Chế độ demo đọc
+Dolly và sáu JSONL Python/Nim dưới `test/spectron/`, train hoặc nạp BPE byte-level,
 train model và lưu checkpoint/tokenizer dưới `test/spectron/models/`.
 Mỗi file code được quét, giữ tối đa 4.000 mẫu hợp lệ bằng reservoir
 sampling để dùng cả sáu nguồn mà không load toàn bộ khoảng 1,3 GB vào RAM.
@@ -628,36 +629,37 @@ Target tạo thư mục nếu cần và dùng `curl` retry/resume. Mỗi shard P
 khoảng 250 MB; trainer chỉ giữ mẫu nên không cần load toàn dataset vào RAM.
 
 ```sh
-make run
+make spectron-nexus training
 ```
 
-`make run` dùng backend `auto`, train 6.000 step, batch 32, sequence length
-128. Nếu chưa có tokenizer thì ghi
-`test/spectron/models/spectron_bpe_tokenizer.json`; lưu
+Chế độ demo train 6.000 bước với batch 32 và sequence length 128. Nếu
+chưa có tokenizer, trainer ghi `test/spectron/models/spectron_bpe_tokenizer.json`.
+Trainer lưu
 `test/spectron/models/finetune.nimq` mỗi năm step và resume nếu checkpoint
-đã có. File lưu trọng số và step, nhưng moment Adam khởi tạo lại khi
-resume. Trên macOS, `make run-metal` chọn Metal lúc compile.
+đã có. File lưu trọng số và step. Moment Adam khởi tạo lại khi resume.
+Lệnh Make mặc định dùng Metal trên macOS và Vulkan trên các hệ thống khác.
 
 Để check, compile và chạy `test_nimformer` với Vulkan:
 
 ```sh
-make run-vulkan
+make spectron-nexus training backend=vulkan
 ```
 
 Target dùng `-d:backend=vulkan`, rồi chạy trainer Spectron với dataset và cấu
-hình train hiện tại. Cần Vulkan loader/driver (MoltenVK trên macOS). Xem lệnh
-mà không chạy training bằng `make -n run-vulkan`.
+hình train hiện tại. Cần Vulkan loader và driver (MoltenVK trên macOS).
+Xem trước lệnh bằng `make -n spectron-nexus training backend=vulkan`.
 
 
 ### Chạy checkpoint Spectron đã train
 
-Sau training, `make run-spectron` build chương trình tương tác
-`test/spectron/test_inferencespectron.nim`, load checkpoint/tokenizer từ
-`test/spectron/models/` để inference:
+`make spectron-nexus inference` biên dịch chương trình chat. Mặc định chat
+dùng confidence-guided parallel block generation với checkpoint
+`test/spectron/models/hrm-eos/finetune.nimq` và tokenizer
+`test/spectron/data/scale5b/tokenizer.json`.
 
 ```sh
-make run-spectron
+make spectron-nexus inference ARGS='--max-tokens=512'
 ```
 
-Nhập prompt ở `>>>`; dùng `exit` hoặc `quit` để thoát. Ba repo Hugging Face
-phía trên phục vụ inference DeepSeek/Codestral, khác demo training Spectron cục bộ.
+Nhập prompt ở `>>>` và dùng `exit` hoặc `quit` để thoát.
+[Hướng dẫn inference Spectron](docs/spectron-guide.vi.md#build-chạy-và-chat-với-corpus-demo)

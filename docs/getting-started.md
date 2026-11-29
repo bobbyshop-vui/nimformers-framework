@@ -41,9 +41,9 @@ nim c -r -d:release --mm:arc --opt:speed \
 The backend modules provide their platform linker directives. For the supplied
 programs, use the [Make command guide](make-commands.md). `make build` builds
 the shared runtime and worker plus the Spectron trainer at
-`test/spectron/test_nimformer`; `make build-shared` builds only the shared
-runtime and worker. `make run` starts training. Running bare `make` starts
-training as well.
+`test/spectron/test_nimformer`. Bare `make` runs the same build.
+`make build-shared` builds only the shared runtime and worker.
+`make spectron-nexus training` starts training.
 
 
 ## Backend names

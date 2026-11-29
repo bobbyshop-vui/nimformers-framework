@@ -979,7 +979,7 @@ proc emitSsdDecode(p: var VmProgram; L: SsdLay) =
   p.emitRToU(3, 6)                                  # U3 = h
   p.emitRToU(0, 0)                                  # U0 = tid
 
-proc buildSsdForwardProgram(L: SsdLay): VmProgram =
+proc buildSsdForwardProgram(L: SsdLay; applyGate = false): VmProgram =
   ## 1 thread / (b,h,e), forward scan over t keeping column S[:,e]; writes y_t[e].
   let C = L.C; let D = L.D
   var p: VmProgram
@@ -1003,6 +1003,10 @@ proc buildSsdForwardProgram(L: SsdLay): VmProgram =
       p.emitULoadF32(11, 10, uint32(L.proj + 2 * C))               # C[d]
       p.emitFma(8, 11, 12, 8)
       p.emitUAddK(10, 10, 1); p.emitUAddK(11, 11, 1)
+    if applyGate:
+      p.emitULoadF32(11, 5, uint32(L.proj + 3 * C))
+      p.emitSigmoid(11, 11)
+      p.emitMul(8, 8, 11)
     p.emitUStoreF32(8, 6, uint32(L.y))
     p.emitUAddK(4, 4, uint32(4 * C)); p.emitUAddK(5, 5, uint32(4 * C))
     p.emitUAddK(6, 6, uint32(C))
@@ -1653,6 +1657,8 @@ proc forwardBatch*(m: NimformerModelSpectron, idsBatch: seq[seq[int]], ctx: Back
 proc forward*(m: NimformerModelSpectron, ids: seq[int], ctx: Backend): Tensor =
   let logits = m.forwardBatch(@[ids], ctx)
   result = Tensor(data: logits.data, shape: logits.shape[1 .. ^1])
+
+include spectron_inference
 
 type
   SpectronGrads* = object

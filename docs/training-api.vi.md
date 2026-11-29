@@ -9,16 +9,16 @@ JSONL, checkpoint, loss và ví dụ Nim độc lập.
 [Hướng dẫn lệnh Make](make-commands.vi.md) mô tả mọi target. Chạy từ thư mục gốc:
 
 ```sh
-make run
+make spectron-nexus training
 ```
 
-Trainer chưa có tùy chọn CLI. Sửa `CFG_*` đầu source để đổi kích thước
-model, sequence length, batch, số step, learning rate và giới hạn mẫu.
-`make run-metal` chọn Metal trên macOS. Target cũ `run-cpu` lỗi khi chạy vì
-CPU model execution không còn được hỗ trợ. `make build` build shared
-runtime/worker cùng trainer mà chưa chạy training; `make build-shared` chỉ
-build shared runtime/worker. `make run` bắt đầu train;
-`make run-spectron` build/chạy chương trình inference tương tác riêng.
+Sửa `CFG_*` đầu source để cấu hình trainer demo. Truyền các tùy chọn cho
+chế độ packed như `--dataset=PATH` qua `ARGS`. Trong chế độ packed,
+`--steps=N` đặt mốc dừng ở bước N. Chọn `backend=metal` trên
+macOS hoặc `backend=vulkan` trên hệ thống có driver Vulkan. `make build`
+biên dịch shared runtime, worker và trainer. `make build-shared` biên dịch
+shared runtime và worker. `make spectron-nexus inference` mở chương trình
+inference tương tác.
 
 
 ## Dataset và file model

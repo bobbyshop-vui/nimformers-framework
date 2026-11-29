@@ -10,16 +10,15 @@ The [Make command guide](make-commands.md) covers every target. Run training
 from the repository root:
 
 ```sh
-make run
+make spectron-nexus training
 ```
 
-It has no training command-line options. Edit the `CFG_*` constants near the
-top of the source to change model size, sequence length, batch size, step
-count, learning rate, or dataset sample limit. `make run-metal` selects Metal
-on macOS. The legacy `run-cpu` target fails at runtime because CPU model
-execution is no longer supported. `make build` builds the shared runtime,
-worker, and trainer without starting training; `make build-shared` builds only
-the FFI artifacts. `make run-spectron` builds and runs the separate
+Edit the `CFG_*` constants near the top of the source to configure the demo
+trainer. Pass packed training options, such as `--dataset=PATH`, through
+`ARGS`. In packed training, `--steps=N` sets the final optimizer step.
+Choose `backend=metal` on macOS or `backend=vulkan` on a system with
+a Vulkan driver. `make build` builds the shared runtime, worker, and trainer.
+`make build-shared` builds the FFI artifacts. `make spectron-nexus inference` builds and runs the separate
 interactive inference program.
 
 

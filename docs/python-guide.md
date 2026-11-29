@@ -226,7 +226,7 @@ For independent micro-VM and prompt batches across local devices, see
 [Device-parallel execution](distributed.md).
 
 Spectron and Codestral training use Nim entry points. Python can invoke the
-Spectron trainer with `subprocess.run(["make", "run-metal"], cwd=repo, check=True)`.
+Spectron trainer with `subprocess.run(["make", "spectron-nexus", "training"], cwd=repo, check=True)`.
 [Spectron walkthrough](spectron-guide.md)
 
 

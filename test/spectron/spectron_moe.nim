@@ -30,6 +30,8 @@ type
     probabilities: seq[float32]
     groups: seq[ExpertForward]
 
+  MixtureNorm = proc(layer: LayerNorm, x: Tensor): Tensor
+
   ExpertGrad = tuple[upW, upB, downW, downB, normG, normB: Tensor]
 
   MixtureGrad = object
@@ -110,10 +112,13 @@ proc scaledExpertTensor(value: sink Tensor, scale: float32): Tensor =
   for x in result.data.mitems:
     x *= scale
 
-proc forwardMixture(m: SpectronMixture, x: Tensor, ctx: Backend, training: bool): MixtureForward =
+proc forwardMixture(m: SpectronMixture, x: Tensor, ctx: Backend, training: bool,
+                    norm: MixtureNorm = nil): MixtureForward =
+  template normalize(layer, input: untyped): untyped =
+    if norm == nil: layer.forward(input, ctx) else: norm(layer, input)
   let (rows, dim) = flatten2D(x.shape)
   let nExperts = m.experts.len
-  result.normalized = m.norm.forward(x, ctx)
+  result.normalized = normalize(m.norm, x)
   let scores = m.router.forward(result.normalized, ctx)
   result.output = x
   result.probabilities = newSeq[float32](scores.data.len)
@@ -144,7 +149,7 @@ proc forwardMixture(m: SpectronMixture, x: Tensor, ctx: Backend, training: bool)
     let input = gatherExpertRows(result.normalized, group.rows, dim, ctx)
     var hidden = input
     for layer in expert.layers:
-      let normalized = layer.norm.forward(hidden, ctx)
+      let normalized = normalize(layer.norm, hidden)
       let preActivation = layer.ff.fc1.forward(normalized, ctx)
       let activated = Tensor(shape: preActivation.shape,
         data: beApflu(ctx, preActivation.data, 0.1'f32, 1'f32))

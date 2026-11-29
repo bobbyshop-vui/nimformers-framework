@@ -41,22 +41,11 @@ và `nim c` cho `test/spectron/test_nimformer.nim`. Binary trainer nằm tại
 đọc corpus, load/train tokenizer và train model. Dùng `make build-shared` nếu
 chỉ cần shared runtime và worker.
 
-Có thể gộp build và chạy:
+Build và chạy trainer trên backend GPU đã chọn:
 
 ```sh
-make run
-```
-
-Trên macOS, chọn Metal rõ ràng:
-
-```sh
-make run-metal
-```
-
-Chọn Vulkan rõ ràng trên hệ thống có Vulkan loader và driver:
-
-```sh
-make run-vulkan
+make spectron-nexus training backend=metal
+make spectron-nexus training backend=vulkan
 ```
 
 Chi tiết cấu hình, dữ liệu, loss và resume nằm trong
@@ -65,37 +54,27 @@ Chi tiết cấu hình, dữ liệu, loss và resume nằm trong
 
 ## Target Spectron và backend
 
-- `make` hoặc `make all`: chạy `build`, rồi `run`, nên **có khởi động training**.
-  `run` tự check/compile lại; dùng `make build` nếu chỉ muốn biên dịch.
-- `make build`: build shared runtime/worker và check/compile trainer Spectron;
-  backend trainer mặc định `auto`.
+- `make`, `make all` và `make build` biên dịch shared runtime, worker và
+  trainer Spectron. Binary trainer được build với backend `auto`.
 - `make build-shared`: check/build `nimformers_lib.nim` và worker, không compile trainer.
-- `make run`: check, compile và chạy trainer với backend `auto`.
-- `make run-metal`: check, compile với `-d:backend=metal`, rồi train. Ngoài
-  macOS target chỉ in thông báo Metal không được hỗ trợ.
-- `make run-vulkan`: check/compile `test/spectron/test_nimformer.nim` với
-  `-d:backend=vulkan`, rồi chạy `test/spectron/test_nimformer`. Target không
-  giới hạn hệ điều hành macOS; hệ thống cần có Vulkan.
-- `make run-opencl`: check, compile với tên backend `opencl`, rồi chạy bằng
-  Vulkan theo mapping hiện tại.
-- `make run-cuda`: tương tự với tên `cuda`, được chuyển sang Vulkan.
-- `make run-cpu`: check/compile với `-d:backend=cpu`, rồi chạy bằng backend
-  CPU của framework.
-- `make build-spectron`: check và compile **chương trình chat**, tạo
-  `./test_inferencespectron` ở thư mục gốc.
-- `make run-spectron`: build chương trình chat, rồi chạy checkpoint Spectron
-  đã train. Nhập prompt tại `>>>`, dùng `exit` hoặc `quit` để thoát.
+- `make spectron-nexus training` biên dịch và chạy `test/spectron/test_nimformer`.
+- `make spectron-nexus inference` biên dịch `./test_inferencespectron` và mở chat.
+  Nhập prompt tại `>>>`, dùng `exit` hoặc `quit` để thoát.
+- `make spectron-nexus block-decode` chạy benchmark đối chiếu giải mã theo
+  block với greedy trên cùng checkpoint và prompt.
 
-`test_nimformer` là trainer dù có chữ `test` trong tên. `test_inferencespectron`
-là chương trình inference. Hai binary có vị trí output khác nhau.
+Ba lệnh `spectron-nexus` nhận `backend=metal` hoặc `backend=vulkan`.
+Mặc định là Metal trên macOS và Vulkan trên các hệ thống khác. Khi dùng
+Vulkan trên bản checkout mới, chạy `make shaders` và để `glslc` trong `PATH`
+để biên dịch micro kernel khi chạy.
 
 Trainer dùng các thiết lập `CFG_*` cho corpus demo. Truyền
 `ARGS='--dataset=test/spectron/data/packed --steps=6000'` vào target train để
-dùng corpus đã đóng gói. Trainer packed bật HRM và train cho giải mã theo
-block mặc định với model mới. Target chat mặc định nạp checkpoint HRM-EOS và
+dùng corpus đã đóng gói và dừng ở bước 6.000. Trainer packed mặc định bật
+HRM và train cho giải mã theo block với model mới. Target chat nạp checkpoint HRM-EOS và
 trả lời bằng confidence-guided parallel block generation. Nó nhận
-`--checkpoint=PATH`, `--tokenizer=PATH`, `--block`, `--context`, `--tau` và
-`--temperature` qua `ARGS`; `--temperature=0.7` chuyển sang lấy mẫu.
+`--checkpoint=PATH`, `--tokenizer=PATH`, `--block`, `--context`, `--tau`,
+`--max-tokens` và `--temperature` qua `ARGS`. Đặt `--temperature=0.7` để lấy mẫu.
 [Hướng dẫn train Spectron](spectron-guide.vi.md#train-với-bộ-dữ-liệu-đã-đóng-gói)
 
 
@@ -115,10 +94,11 @@ make build-spectron-trainer SPECTRON_TRAIN_BACKEND=vulkan
 - `download` là tên gọi tắt của `download-datasets`.
 - `download-spectron-scale-data` cài corpus đóng gói 5 tỷ token từ
   `data/scale5b/` trong `bobbydeveloper2014/bybyai-spectron` vào
-  `test/spectron/data/scale5b/`. Target ghim commit trên Hub, tải tiếp file
-  đang dở và kiểm từng shard theo mã SHA-256 trong manifest. Đặt
-  `SPECTRON_DATA_REPO`, `SPECTRON_DATA_REVISION` hoặc `SPECTRON_DATA_DIR` để
-  cài bản khác.
+  `test/spectron/data/scale5b/`. Target tải revision được chọn trên Hub
+  (`main` mặc định), rồi kiểm tra manifest, shard token Python JSONL và phiếu
+  số token đều tồn tại. Target chưa tự xác minh SHA-256 của từng shard. Đặt
+  `SPECTRON_DATA_REPO`, `SPECTRON_DATA_REVISION`, `SPECTRON_DATA_ROOT` hoặc
+  `SPECTRON_DATA_SUBDIR` để đổi nguồn hay vị trí cài.
 - `download-datasets`: chạy `download-spectron-scale-data`, rồi tải
   `python_code_dataset_1.jsonl` đến `python_code_dataset_5.jsonl` và
   `nim_python_code_dataset_mega.jsonl` vào `test/spectron/`. Target này
@@ -140,7 +120,8 @@ make build-spectron-trainer SPECTRON_TRAIN_BACKEND=vulkan
   cùng checkpoint `test_nimformer` và tokenizer BPE vào `test/spectron/models/`.
 - `download-spectron-hrm-eos` cũng chạy khi dùng `download-models`. Target
   tải checkpoint HRM-EOS vào `test/spectron/models/hrm-eos/finetune.nimq` khi
-  file này chưa có. [Checkpoint HRM-EOS](https://huggingface.co/bobbydeveloper2014/bybyai-spectron/blob/main/hrm-eos/finetune.nimq)
+  file này chưa có. Target dùng Hugging Face CLI.
+  [Checkpoint HRM-EOS](https://huggingface.co/bobbydeveloper2014/bybyai-spectron/blob/main/finetune.nimq)
 - `download-codestral-tokenizer`: chỉ tải config/tokenizer Codestral vào
   `INFER_LORA_DEFAULT_HFDIR`, tiện khi đã có trọng số.
 
@@ -342,7 +323,7 @@ cũ hơn source. Recipe vẫn kiểm tra timestamp khi dùng `make -B shaders`;
 ## Xem lệnh, đổi compiler và dọn build
 
 ```sh
-make -n run-metal
+make -n spectron-nexus training backend=metal
 make build NIM=/path/to/nim
 ```
 

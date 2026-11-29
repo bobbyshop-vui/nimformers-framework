@@ -140,7 +140,7 @@ These repositories contain the model files used by the inference targets in this
 | [gpt2-125m](https://huggingface.co/bobbydeveloper2014/gpt2-125m) | `model.safetensors`, `model.fir`, and tokenizer files (`models/gpt2-125m`) | [gpt2-125m](https://github.com/bobbyshop-vui/nimformers-framework/tree/main/models/gpt2-125m) | `formers`, `download-fir-models` |
 | [huihui-moe-fir](https://huggingface.co/bobbydeveloper2014/huihui-moe-fir) | `model.fir`, weights, and tokenizer files (`models/huihui-moe-fir`) | [huihui-moe-fir](https://github.com/bobbyshop-vui/nimformers-framework/tree/main/models/huihui-moe-fir) | `formers`, `download-fir-models` |
 | [Math-SpectronNexus](https://huggingface.co/bobbydeveloper2014/Math-SpectronNexus) | Sequence program checkpoint, `sequence_program.nimq` | [Math SpectronNexus](test/math_spectronnexus/README.md) | `research_sequence`, `explore_sequence`, `download-models` |
-| [bybyai-spectron](https://huggingface.co/bobbydeveloper2014/bybyai-spectron) | `test_nimformer` checkpoint `finetune.nimq` and matching BPE tokenizer | [Spectron trainer](docs/spectron-guide.md) | `run-spectron`, `download-models` |
+| [bybyai-spectron](https://huggingface.co/bobbydeveloper2014/bybyai-spectron) | `test_nimformer` checkpoint `finetune.nimq` and matching BPE tokenizer | [Spectron trainer](docs/spectron-guide.md) | `spectron-nexus inference`, `download-models` |
 
 `make download-models` fetches all of the above into those paths, including the SpectronNexus program checkpoint at `test/math_spectronnexus/models/sequence_program.nimq` and the `test_nimformer` checkpoint/tokenizer at `test/spectron/models/` (`make download-fir-models` fetches only the FIR ones; requires the `hf` CLI from `pip install -U huggingface_hub`).
 
@@ -167,10 +167,6 @@ test machines and the commands used:
 | Mamba-3 SISO 1.5B + gated LoRA (`test/mamba3/infer_lora_bin`) | [1.5B benchmark](test/mamba3/benchmark.md#mamba-3-siso-15b) |
 | GPT-2 125M through FIR (`formers-cli`) | [`models/gpt2-125m/benchmark.md`](models/gpt2-125m/benchmark.md) |
 | TinyLlama (`formers-cli`) | [`models/tinyllama/benchmark.md`](models/tinyllama/benchmark.md) |
-
-Latest recorded **Mamba-3 1.5B** run on Intel Iris Plus 640 / Metal: prefill
-**9.88 tok/s** (18 tokens, 1.822 s, including 0.039 s kernel setup), decode
-**4.89 tok/s** (64 tokens, 13.084 s), and 14.906 s combined.
 
 ### Mamba-3 SISO: separate 187M and 1.5B models
 
@@ -607,20 +603,21 @@ More detail (source layout, the detection rules, what is not done yet):
 
 ### Train Spectron with `test/spectron/test_nimformer.nim`
 
-Spectron can train a modular MoE on 5 billion BPE tokens, including raw Python
-and distillation conversations with tool calls. The default layout allocates
-about 30 million parameters per expert. `make download` installs this corpus,
-and [`spectron_moe_colab_t4.ipynb`](notebooks/spectron_moe_colab_t4.ipynb)
+Spectron can train a modular MoE on 5.461 billion BPE tokens, including raw
+Python, structured Python JSONLs and distillation conversations with tool calls.
+The default layout allocates about 30 million parameters per expert. `make download`
+fetches the expanded corpus; `make prepare-spectron-scale-data` rebuilds it from
+the local sources. [`spectron_moe_colab_t4.ipynb`](notebooks/spectron_moe_colab_t4.ipynb)
 trains it on a Colab T4 with Tensor Cores and uploads the checkpoint every 20
 steps.
-[Spectron MoE guide](docs/spectron-guide.md#train-the-moe-on-5-billion-tokens)
+[Spectron MoE guide](docs/spectron-guide.md#train-the-moe-on-the-expanded-packed-corpus)
 
 The trainer supports a packed `uint16` corpus with one billion synthetic
 Python tokens and one billion English tokens. See how to build the corpus,
 train from the published weights and resume with Adam state.
 [Spectron packed training guide](docs/spectron-guide.md#train-on-the-packed-dataset)
 
-`test/spectron/test_nimformer.nim` is the Spectron training program. `make run` compiles and runs it; it reads `test/spectron/databricks-dolly-15k.jsonl` and all six Python/Nim code JSONLs in `test/spectron/`, trains or loads its byte-level BPE tokenizer, trains the model, and saves the checkpoint and tokenizer under `test/spectron/models/`. It scans each code JSONL and keeps a reservoir sample of up to 4,000 valid examples per file, so it uses all six datasets without loading their combined 1.3 GB into memory. The BPE training slice samples from each source. Change the `CFG_*` constants near the top of `test/spectron/test_nimformer.nim` to adjust the datasets, sample limit, model size, step count, batch, sequence length, or learning rate.
+`make spectron-nexus training` compiles and runs `test/spectron/test_nimformer.nim`. The demo trainer reads `test/spectron/databricks-dolly-15k.jsonl` and all six Python/Nim code JSONLs in `test/spectron/`, trains or loads its byte-level BPE tokenizer, trains the model, and saves the checkpoint and tokenizer under `test/spectron/models/`. It scans each code JSONL and keeps a reservoir sample of up to 4,000 valid examples per file, so it uses all six datasets without loading their combined 1.3 GB into memory. The BPE training slice samples from each source. Change the `CFG_*` constants near the top of `test/spectron/test_nimformer.nim` to adjust the datasets, sample limit, model size, step count, batch, sequence length, or learning rate.
 
 
 #### Download the Python and Nim code datasets
@@ -634,28 +631,28 @@ make download-datasets
 The target creates `test/spectron/` as needed and uses `curl` with retries and resume support. The five Python shards are about 250 MB each. The training code samples from each file, so it does not need to load the full dataset into memory.
 
 ```sh
-make run
+make spectron-nexus training
 ```
 
-`make run` compiles and trains with the default `auto` backend, 6,000 steps, batch 32, and sequence length 128. It writes `test/spectron/models/spectron_bpe_tokenizer.json` when no tokenizer exists, saves `test/spectron/models/finetune.nimq` every five steps, and resumes from an existing checkpoint. The checkpoint keeps model weights and step count, but Adam moments restart when resuming. On macOS, `make run-metal` compiles with the Metal backend.
+The demo trains for 6,000 steps with batch 32 and sequence length 128. It writes `test/spectron/models/spectron_bpe_tokenizer.json` when no tokenizer exists, saves `test/spectron/models/finetune.nimq` every five steps, and resumes from an existing checkpoint. The checkpoint keeps model weights and step count, and Adam moments restart when resuming. The Make command defaults to Metal on macOS and Vulkan elsewhere.
 
 To check, compile, and run `test_nimformer` with Vulkan explicitly:
 
 ```sh
-make run-vulkan
+make spectron-nexus training backend=vulkan
 ```
 
 This uses `-d:backend=vulkan` and starts the Spectron trainer with its configured
-datasets and training settings. It requires a Vulkan loader/driver (MoltenVK on
-macOS). To preview the commands without starting training, use `make -n run-vulkan`.
+datasets and training settings. It requires a Vulkan loader and driver (MoltenVK on
+macOS). Use `make -n spectron-nexus training backend=vulkan` to preview the commands.
 
 
 ### Run the trained Spectron checkpoint
 
-After training, `make run-spectron` builds `test/spectron/test_inferencespectron.nim`, the separate interactive inference program. It loads the checkpoint and tokenizer from `test/spectron/models/`; it does not train the model:
+`make spectron-nexus inference` builds the interactive chat. It defaults to confidence-guided parallel block generation with `test/spectron/models/hrm-eos/finetune.nimq` and `test/spectron/data/scale5b/tokenizer.json`.
 
 ```sh
-make run-spectron
+make spectron-nexus inference ARGS='--max-tokens=512'
 ```
 
-Type a prompt at `>>>`; enter `exit` or `quit` to stop. The three Hugging Face model repositories above are for DeepSeek/Codestral inference, not the local Spectron training demo.
+Type a prompt at `>>>` and enter `exit` or `quit` to stop. [Spectron inference guide](docs/spectron-guide.md#build-run-and-chat-with-the-demo-corpus)

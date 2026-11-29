@@ -43,22 +43,11 @@ executing the binary starts corpus loading, tokenizer loading/training, and
 model training. Use `make build-shared` when only the shared runtime and worker
 are needed.
 
-Combine building and running:
+Build and run the trainer on a selected GPU backend:
 
 ```sh
-make run
-```
-
-Select Metal explicitly on macOS:
-
-```sh
-make run-metal
-```
-
-Select Vulkan explicitly on systems with a Vulkan loader and driver:
-
-```sh
-make run-vulkan
+make spectron-nexus training backend=metal
+make spectron-nexus training backend=vulkan
 ```
 
 See the [Spectron guide](spectron-guide.md) for configuration, data, loss, and resume.
@@ -66,39 +55,30 @@ See the [Spectron guide](spectron-guide.md) for configuration, data, loss, and r
 
 ## Spectron and backend targets
 
-- `make` or `make all`: runs `build`, then `run`, so **it starts training**.
-  `run` checks/compiles again; use `make build` to compile only.
-- `make build`: builds the shared runtime/worker and checks/compiles the
+- `make`, `make all`, and `make build` build the shared runtime and worker and compile the
   Spectron trainer; the trainer backend is `auto`.
 - `make build-shared`: checks/builds `nimformers_lib.nim` and the worker,
   without compiling the trainer.
-- `make run`: checks, compiles, and runs the trainer with `auto`.
-- `make run-metal`: checks/compiles with `-d:backend=metal`, then trains.
-  Outside macOS, it only prints that Metal is unsupported.
-- `make run-vulkan`: checks/compiles `test/spectron/test_nimformer.nim` with
-  `-d:backend=vulkan`, then runs `test/spectron/test_nimformer`. It has no
-  macOS-only gate; Vulkan must be available on the system.
-- `make run-opencl`: checks/compiles with backend name `opencl`, then runs
-  through Vulkan under the current mapping.
-- `make run-cuda`: the corresponding legacy `cuda` name, redirected to Vulkan.
-- `make run-cpu`: checks/compiles with `-d:backend=cpu`, then runs with the
-  framework's CPU backend.
-- `make build-spectron`: checks and compiles the **chat program**, producing
-  `./test_inferencespectron` at the repository root.
-- `make run-spectron`: builds chat and runs the trained Spectron checkpoint.
+- `make spectron-nexus training` builds and starts `test/spectron/test_nimformer`.
+- `make spectron-nexus inference` builds `./test_inferencespectron` and starts chat.
   Enter prompts at `>>>`; use `exit` or `quit` to stop.
+- `make spectron-nexus block-decode` builds a benchmark that compares block
+  generation with greedy decoding on the same checkpoint and prompts.
 
-Despite its name, `test_nimformer` is the trainer. `test_inferencespectron` is
-inference. The two binaries have different output locations.
+The three `spectron-nexus` commands accept `backend=metal` or `backend=vulkan`.
+The default is Metal on macOS and Vulkan elsewhere. For Vulkan, run
+`make shaders` from a fresh checkout and keep `glslc` on `PATH` for runtime
+micro-kernel compilation.
 
 The trainer uses its `CFG_*` settings for the demo corpus. Pass
 `ARGS='--dataset=test/spectron/data/packed --steps=6000'` to a trainer
-target to train on the packed corpus. The packed trainer turns on HRM and
-block-decoding training by default for a new model. The chat target loads the
+target to train on the packed corpus up to optimizer step 6,000. The packed
+trainer turns on HRM and block-decoding training by default for a new model.
+The chat target loads the
 HRM-EOS checkpoint by default and answers with confidence-guided parallel
 block generation. It accepts `--checkpoint=PATH`, `--tokenizer=PATH`,
-`--block`, `--context`, `--tau` and `--temperature` in `ARGS`;
-`--temperature=0.7` samples instead.
+`--block`, `--context`, `--tau`, `--max-tokens` and `--temperature` in `ARGS`.
+Set `--temperature=0.7` for sampling.
 [Spectron training guide](spectron-guide.md#train-on-the-packed-dataset)
 
 
@@ -118,10 +98,11 @@ make build-spectron-trainer SPECTRON_TRAIN_BACKEND=vulkan
 - `download` is an alias for `download-datasets`.
 - `download-spectron-scale-data` installs the 5-billion-token packed corpus
   from `data/scale5b/` in `bobbydeveloper2014/bybyai-spectron` into
-  `test/spectron/data/scale5b/`. It pins the Hub commit, resumes partial
-  files, and checks every shard against the SHA-256 hashes in the manifest.
-  Override `SPECTRON_DATA_REPO`, `SPECTRON_DATA_REVISION`, or
-  `SPECTRON_DATA_DIR` to install another copy.
+  `test/spectron/data/scale5b/`. It downloads the selected Hub revision
+  (`main` by default) and checks that the manifest, Python JSONL token shard,
+  and token receipt exist. It does not independently verify every shard's
+  SHA-256. Override `SPECTRON_DATA_REPO`, `SPECTRON_DATA_REVISION`,
+  `SPECTRON_DATA_ROOT`, or `SPECTRON_DATA_SUBDIR` to change the source or path.
 - `download-datasets`: runs `download-spectron-scale-data`, then downloads
   `python_code_dataset_1.jsonl` through `python_code_dataset_5.jsonl` and
   `nim_python_code_dataset_mega.jsonl` into `test/spectron/`. It **does not
@@ -145,7 +126,8 @@ make build-spectron-trainer SPECTRON_TRAIN_BACKEND=vulkan
   `test_nimformer` checkpoint and BPE tokenizer to `test/spectron/models/`.
 - `download-spectron-hrm-eos` is also part of `download-models`. It restores
   the public HRM-EOS checkpoint to `test/spectron/models/hrm-eos/finetune.nimq`
-  when that file is missing. [HRM-EOS checkpoint](https://huggingface.co/bobbydeveloper2014/bybyai-spectron/blob/main/hrm-eos/finetune.nimq)
+  when that file is missing. This target uses the Hugging Face CLI.
+  [HRM-EOS checkpoint](https://huggingface.co/bobbydeveloper2014/bybyai-spectron/blob/main/finetune.nimq)
 - `download-codestral-tokenizer`: downloads only Codestral config/tokenizer
   assets into `INFER_LORA_DEFAULT_HFDIR`, useful when weights already exist.
 
@@ -350,7 +332,7 @@ than their source. The recipe still checks timestamps with `make -B shaders`;
 ## Preview commands, select a compiler, and clean
 
 ```sh
-make -n run-metal
+make -n spectron-nexus training backend=metal
 make build NIM=/path/to/nim
 ```
 

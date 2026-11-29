@@ -224,7 +224,7 @@ graph FIR đã lift. [Python API của formers.n](../other/formers.n/README.md#p
 xem [thực thi song song trên nhiều thiết bị](distributed.vi.md).
 
 Huấn luyện Spectron và Codestral dùng entry point Nim. Từ Python có thể gọi
-trainer Spectron bằng `subprocess.run(["make", "run-metal"], cwd=repo, check=True)`.
+trainer Spectron bằng `subprocess.run(["make", "spectron-nexus", "training"], cwd=repo, check=True)`.
 [Hướng dẫn Spectron](spectron-guide.vi.md)
 
 

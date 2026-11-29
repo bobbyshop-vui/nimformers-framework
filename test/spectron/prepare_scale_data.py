@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 import gzip
 import hashlib
+from itertools import zip_longest
 import json
 from pathlib import Path
 from random import Random
@@ -32,6 +33,10 @@ STORY_TRAIN = (*STORY_SHARDS, *(
 ))
 CODEPARROT = "https://huggingface.co/datasets/codeparrot/codeparrot-clean"
 CODE_REVISION = "35a59fb025bc0a102f7d96eac09d145b896d487b"
+PYTHON_CODE_JSONL = (
+    "nim_python_code_dataset_mega.jsonl",
+    *(f"python_code_dataset_{i}.jsonl" for i in range(1, 6)),
+)
 CODE_SHARDS = tuple(
     (f"file-{i:012d}.json.gz", f"{CODEPARROT}/resolve/{CODE_REVISION}/file-{i:012d}.json.gz")
     for i in range(1, 13)
@@ -154,6 +159,42 @@ def raw_code_documents(cache, validation):
                     yield data
 
 
+def python_code_documents(paths):
+    """Serialize the structured Python/code examples used by the legacy trainer."""
+    for path in paths:
+        with path.open(encoding="utf-8-sig") as lines:
+            for line in lines:
+                try:
+                    row = json.loads(line)
+                    if not isinstance(row, dict):
+                        continue
+                    topic = row.get("topic") or row.get("context") or ""
+                    language = row.get("language") or ""
+                    code = row.get("code") or ""
+                    note = row.get("note") or row.get("explanation") or ""
+                    if not all(isinstance(value, str) for value in (topic, language, code, note)):
+                        continue
+                    if not topic.strip() or not language.strip() or not code.strip():
+                        continue
+                    text = f"Write {language} code for: {topic}\n"
+                    if note.strip():
+                        text += note + "\n"
+                    yield (text + code + "\n\n").encode("utf-8")
+                except (ValueError, TypeError):
+                    continue
+
+
+def jsonl_source_metadata(paths):
+    files = []
+    for path in paths:
+        if not path.is_file():
+            raise FileNotFoundError(f"Python code JSONL not found: {path}")
+        with path.open("rb") as source:
+            digest = hashlib.file_digest(source, "sha256").hexdigest()
+        files.append({"file": path.name, "bytes": path.stat().st_size, "sha256": digest})
+    return {"serialization": "write-language-topic-note-code-v1", "files": files}
+
+
 def wiki_documents(cache, group, validation=False):
     seen = set()
     for source in group:
@@ -220,7 +261,7 @@ def build(args):
     wiki_quotas = [wiki_total // 4 + (i < wiki_total % 4) for i in range(4)]
     with args.distill.open("rb") as file:
         distill_sha256 = hashlib.file_digest(file, "sha256").hexdigest()
-    plan = {
+    base_plan = {
         "format": "spectron-u8-v2", "bits_per_token": bits, "vocab_size": vocab,
         "tokenizer_md5": hashlib.md5(tokenizer_bytes, usedforsecurity=False).hexdigest(),
         "english_tokens": args.english_tokens, "code_tokens": args.code_tokens,
@@ -236,18 +277,29 @@ def build(args):
         },
     }
     if args.redact_distill:
-        plan["sources"]["distill"]["redactions"] = ["email", "user_and_host_names", "local_paths", "credentials"]
-    plan_path = root / ".plan.json"
-    if plan_path.exists():
-        if json.loads(plan_path.read_text()) != plan or tokenizer.read_bytes() != tokenizer_bytes:
-            raise ValueError(f"Dataset plan differs in {root}")
-    else:
-        tokenizer.write_bytes(tokenizer_bytes)
-        plan_path.write_text(json.dumps(plan, sort_keys=True))
+        base_plan["sources"]["distill"]["redactions"] = ["email", "user_and_host_names", "local_paths", "credentials"]
 
     def write(name, count, docs, domain, split="train"):
         packed = pack_bytes(args.packer.resolve(), tokenizer, root / name, bits, count, docs)
         return {"file": name, "tokens": packed, "domain": domain, "split": split}
+
+    python_jsonl = write("python-code-jsonl.bin", None,
+                         python_code_documents(args.python_code_jsonl), "code")
+    plan = json.loads(json.dumps(base_plan))
+    plan["code_tokens"] += python_jsonl["tokens"]
+    plan["sources"]["python_code_jsonl"] = jsonl_source_metadata(args.python_code_jsonl)
+    plan_path = root / ".plan.json"
+    if plan_path.exists():
+        old_plan = json.loads(plan_path.read_text())
+        if tokenizer.read_bytes() != tokenizer_bytes:
+            raise ValueError(f"Dataset tokenizer differs in {root}")
+        if old_plan == base_plan:
+            plan_path.write_text(json.dumps(plan, sort_keys=True))
+        elif old_plan != plan:
+            raise ValueError(f"Dataset plan differs in {root}")
+    else:
+        tokenizer.write_bytes(tokenizer_bytes)
+        plan_path.write_text(json.dumps(plan, sort_keys=True))
 
     distill = write("distill-tool-calls.bin", None, distill_documents(args.distill, args.redact_distill), "code")
     if not 0 < distill["tokens"] < args.code_tokens - args.syntax_tokens:
@@ -270,7 +322,7 @@ def build(args):
         ))
         streams = [job.result() for job in jobs]
     temp = root / ".manifest.tmp"
-    temp.write_text(json.dumps({**plan, "streams": [*streams, distill]}, indent=2) + "\n")
+    temp.write_text(json.dumps({**plan, "streams": [*streams, distill, python_jsonl]}, indent=2) + "\n")
     temp.replace(root / "manifest.json")
     print(f"[data] Completed {root}", flush=True)
 
@@ -280,8 +332,14 @@ def main():
     parser.add_argument("--packer", type=Path, required=True)
     parser.add_argument("--output", type=Path, default=HERE / "data" / "scale5b")
     parser.add_argument("--sources", type=Path, default=HERE / "data" / "scale-sources")
-    parser.add_argument("--tokenizer", type=Path, default=HERE / "models" / "spectron_bpe_tokenizer.json")
+    default_tokenizer = HERE / "models" / "spectron_bpe_tokenizer.json"
+    if not default_tokenizer.is_file():
+        default_tokenizer = HERE / "data" / "scale5b" / "tokenizer.json"
+    parser.add_argument("--tokenizer", type=Path, default=default_tokenizer)
     parser.add_argument("--distill", type=Path, default=HERE / "claude_distill_dataset.jsonl")
+    parser.add_argument("--python-code-jsonl", type=Path, nargs="+",
+                        default=[HERE / name for name in PYTHON_CODE_JSONL],
+                        help="Structured Python/code JSONLs to append as an extra packed code shard")
     parser.add_argument("--redact-distill", action="store_true", help="Mask email, local paths and credential patterns")
     parser.add_argument("--english-tokens", type=int, default=4_500_000_000)
     parser.add_argument("--code-tokens", type=int, default=500_000_000)

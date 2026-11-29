@@ -8,10 +8,10 @@ vừa là chương trình train khi được compile làm main module. Nó dùng
 các block Spectron kết hợp Linear++ attention và Mamba2SSD, final LayerNorm,
 rồi projection ra vocabulary. Đây là model riêng với tokenizer riêng.
 
-## Train MoE với 5 tỷ token
+## Train MoE với corpus đóng gói mở rộng
 
 `test/spectron/data/scale5b/` có 4,5 tỷ token tiếng Anh và 500 triệu token
-cho code, distill và bài tập cú pháp. Phần tiếng Anh lấy từ
+code gốc cho CodeParrot, distill và bài tập cú pháp. Phần tiếng Anh lấy từ
 [Wikipedia tiếng Anh](https://huggingface.co/datasets/wikimedia/wikipedia) và
 [TinyStories](https://huggingface.co/datasets/roneneldan/TinyStories). Phần code
 chủ yếu là mã Python nguyên văn từ các repo có giấy phép permissive trong
@@ -24,11 +24,21 @@ gồm `tool_calls` của assistant, tên hàm và chuỗi tham số, ID gọi to
 kết quả của lượt `tool` và cờ `is_error` nếu có. Manifest ghi số hội thoại,
 số lời gọi và số kết quả để kiểm tra phần distill.
 
-BPE giữ nguyên 756 ID. Mỗi ID dùng 10 bit trong luồng byte `uint8` little-endian.
-Tập train chiếm 6,25 GB, cộng 1,25 MB cho 500.000 token validation ở mỗi nhóm.
-Trainer mmap các shard và lấy mẫu theo tỷ lệ token trong manifest.
+Corpus đóng gói cũng gồm dữ liệu code có cấu trúc trong
+`nim_python_code_dataset_mega.jsonl` và `python_code_dataset_1.jsonl` đến
+`python_code_dataset_5.jsonl`. Builder ghép topic hoặc context, language,
+note hoặc explanation và code vào shard `python-code-jsonl.bin`. Shard này có
+461.119.807 token, được thêm bên cạnh các shard hiện có, nâng tổng lên
+5.461.119.807 token. Manifest ghi số token chính xác. Chạy
+`make prepare-spectron-scale-data` để thêm shard vào corpus đã có; các shard
+cũ được tái sử dụng.
 
-Corpus đã đóng gói được công bố tại
+BPE giữ nguyên 756 ID. Mỗi ID dùng 10 bit trong luồng byte `uint8` little-endian.
+Các shard train gốc chiếm 6,25 GB; shard Python JSONL thêm 576.399.759 byte,
+cộng 1,25 MB cho 500.000 token validation ở mỗi nhóm. Trainer mmap các shard
+và lấy mẫu theo tỷ lệ token trong manifest.
+
+Corpus đóng gói gốc được công bố tại
 [bobbydeveloper2014/bybyai-spectron](https://huggingface.co/bobbydeveloper2014/bybyai-spectron/tree/main/data/scale5b)
 trong thư mục `data/scale5b/`. Để cài vào `test/spectron/data/scale5b/`, chạy
 từ gốc repo với Python 3.11 trở lên và `curl`:
@@ -39,9 +49,11 @@ make download
 
 `make download` chạy `download-spectron-scale-data` cùng các bước tải dữ
 liệu khác. Chỉ cần corpus đóng gói thì chạy `make download-spectron-scale-data`.
-Trình tải ghim commit trên Hub, tải tiếp file đang dở, và kiểm số byte cùng
-mã SHA-256 của từng shard theo manifest. Shard đã có và khớp mã băm sẽ
-không bị tải lại.
+Target tải revision được chọn trên Hub (`main` mặc định), giữ cấu trúc
+`data/scale5b/` dưới `test/spectron/`, rồi kiểm tra manifest, shard token
+Python JSONL và phiếu số token đều tồn tại. Target này chưa tự xác minh SHA-256
+của từng shard. Dùng `make prepare-spectron-scale-data` để đóng gói lại từ
+nguồn cục bộ; các shard cũ được dùng lại.
 
 Trong shard distill công bố, địa chỉ email, tên người dùng và tên máy, định
 danh đường dẫn cục bộ và các mẫu khóa bí mật đã được che. Mọi hội thoại,
@@ -62,7 +74,7 @@ lập với **29.985.344 tham số**, ngoài phần trọng số chung. Loss ph�
 định tuyến và log `expert_tokens` cho biết số token được gửi đến mỗi expert.
 
 ```sh
-make run-metal ARGS='--dataset=test/spectron/data/scale5b --moe-experts=2 --batch=16 --seq=128 --steps=6000'
+make spectron-nexus training backend=metal ARGS='--dataset=test/spectron/data/scale5b --moe-experts=2 --batch=16 --seq=128 --steps=6000'
 ```
 
 Lượt train MoE lưu vào `test/spectron/models/moe/finetune.nimq` nếu không
@@ -70,8 +82,10 @@ truyền `--checkpoint=PATH`. Nhờ vậy checkpoint dense dùng để chat,
 `test/spectron/models/finetune.nimq`, không bị ghi đè. Hãy chọn batch lớn nhất
 mà bộ nhớ chứa được; mỗi bước lấy `batch × seq` vị trí dự đoán.
 
-Chạy lại cùng lệnh để train thêm 6.000 bước từ checkpoint. Log có `step`,
-`epoch` và số token đã xử lý. Một epoch tính theo 5 tỷ vị trí dự đoán thành công.
+`--steps=6000` đặt mốc dừng ở bước 6.000. Nếu resume từ bước 5.000, trainer
+chạy 1.000 bước. Trainer thoát khi checkpoint đã đạt hoặc vượt mốc.
+Log có `step`, `epoch` và số token đã xử lý. Một epoch tính theo 5.461.119.807 vị trí
+dự đoán thành công.
 Checkpoint lưu router, từng expert và Adam, gồm số bước cập nhật riêng của
 từng expert. Có thể dùng `--steps=0 --moe-experts=3` trên cùng checkpoint để
 tăng tổng số expert lên 3 và lưu ngay.
@@ -223,6 +237,9 @@ hoàn chỉnh từ CodeParrot, giữ ranh giới của từng mẫu. Với
 cho các cửa sổ sạch đi qua những ranh giới đó. EOS có ID 756, nằm ngoài
 756 ID BPE. Trọng số loss mặc định của mỗi nhãn EOS là 8. Điều chỉnh bằng
 `--eos-rows` và `--eos-weight`.
+Dùng `--eos-data=off` để chạy một giai đoạn không lấy mẫu EOS, kể cả khi
+checkpoint đã có ID EOS. Khi resume ở giai đoạn sau và bỏ tùy chọn này,
+trainer tự nạp corpus `eos/` của dataset.
 
 `--resume-from=PATH` dùng trọng số, Adam và số bước từ checkpoint packed
 khi file `--checkpoint` chưa tồn tại. Các lượt sau resume từ file đích.
@@ -377,15 +394,14 @@ cache riêng trong `test/spectron/data/sources/`.
 Chạy trên Metal từ trọng số Spectron sẵn có:
 
 ```sh
-make run-metal ARGS='--dataset=test/spectron/data/packed --init-checkpoint=test/spectron/models/finetune.nimq --steps=6000'
+make spectron-nexus training backend=metal ARGS='--dataset=test/spectron/data/packed --init-checkpoint=test/spectron/models/finetune.nimq --steps=6000'
 ```
 
 Lượt train mới lưu vào `test/spectron/models/finetune_packed.nimq`. Khi chạy
 tiếp từ file đó, bỏ `--init-checkpoint`. Checkpoint của chế độ packed lưu
 số bước hoàn thành và trạng thái Adam. Số bước quyết định cách lấy batch và
 lịch learning rate khi resume. Dùng `--checkpoint=PATH` để chọn file khác.
-Tokenizer phải khớp với bộ dữ liệu. Trên hệ thống Vulkan dùng `make run-vulkan`
-với cùng tham số.
+Tokenizer phải khớp với bộ dữ liệu. Trên hệ thống Vulkan chọn `backend=vulkan`.
 
 Model tái dùng activation đã tính ở forward khi chạy backward. Chế độ
 packed dùng warmup learning rate, cosine decay và giới hạn chuẩn gradient
@@ -421,7 +437,7 @@ Chạy `./test/spectron/test_nimformer --help` để xem các tùy chọn packed
 Để chat với checkpoint packed:
 
 ```sh
-make run-spectron ARGS='--checkpoint=test/spectron/models/finetune_packed.nimq --tokenizer=test/spectron/data/packed/tokenizer.json'
+make spectron-nexus inference ARGS='--checkpoint=test/spectron/models/finetune_packed.nimq --tokenizer=test/spectron/data/packed/tokenizer.json'
 ```
 
 
@@ -439,41 +455,50 @@ Dòng đầu tải sáu JSONL code. Nếu đã có dữ liệu thì bắt đầu
 Target này build shared runtime và worker, rồi check/compile trainer Spectron;
 binary mới train khi được chạy. Dùng `make build-shared` để chỉ build shared
 runtime và worker.
-Cách gộp trên macOS:
+Biên dịch và chạy trainer với backend GPU:
 
 ```sh
-make run-metal
+make spectron-nexus training backend=metal
+make spectron-nexus training backend=vulkan
 ```
 
-Trên hệ thống có Vulkan loader và driver, dùng `make run-vulkan` để check,
-compile với `-d:backend=vulkan`, rồi chạy cùng trainer Spectron. Target không
-giới hạn macOS. Trainer dùng các thiết lập `CFG_*` bên dưới; đây không phải
-lệnh inference Mamba3.
-
-Hoặc dùng `make run` cho backend tự dò. Mỗi lần chạy trainer sẽ thực hiện
-thêm `CFG_N_STEPS` bước, sau đó sinh thử từ `CFG_GEN_PROMPT` và thoát.
+`backend` mặc định là Metal trên macOS và Vulkan trên các hệ thống khác.
+Mỗi lần chạy trainer với corpus demo sẽ thực hiện thêm `CFG_N_STEPS` bước,
+sau đó sinh thử từ `CFG_GEN_PROMPT` và thoát.
 
 Để chat với checkpoint đã train:
 
 ```sh
-make run-spectron
+make spectron-nexus inference ARGS='--max-tokens=512'
 ```
 
 Lệnh này compile `test/spectron/test_inferencespectron.nim` thành
 `./test_inferencespectron`, load checkpoint/tokenizer, rồi nhận prompt ở
 `>>>`. Gõ `exit` hoặc `quit` để thoát. Chat giữ lịch sử trong phiên, sinh tối
-đa 128 token/lượt. Mặc định nó nạp `test/spectron/models/hrm-eos/finetune.nimq`
+đa `--max-tokens=128` token/lượt (với block generation phải là bội của
+`--block`). Mặc định nó nạp `test/spectron/models/hrm-eos/finetune.nimq`
 với `test/spectron/data/scale5b/tokenizer.json`. Câu trả lời dùng
 confidence-guided parallel block generation (`--block=16 --context=128
 --tau=0.9`), nên mỗi câu trả lời trùng với giải mã greedy và dừng ở EOS khi
-checkpoint có EOS. Sau mỗi câu trả lời, dòng `[block]` in số token và số
-lượt. Với checkpoint có expert trong block, mỗi block in thêm một dòng `[moe]`:
+checkpoint có EOS. Sau mỗi câu trả lời, dòng `[block]` in số token và số lượt.
+Inference giữ nguyên kích thước batch và context giữa các lượt, đệm bên phải
+cửa sổ causal. Trọng số các block nằm sẵn trên GPU, và forward chỉ trả logits
+các vị trí cần kiểm tra. Dòng `[decode-plan]` cho biết batch, context và số
+micro kernel đã chuẩn bị. Với checkpoint có expert trong block, mỗi block in
+thêm một dòng `[moe]`.
 `expert_tokens` đếm số hàng router của block đã gửi tới từng expert khi sinh
 câu trả lời, tính qua mọi lượt forward và mọi lượt HRM của block, còn
 `chosen_p` là xác suất router trung bình của các expert được chọn.
-`--temperature=0.7` chuyển sang lấy mẫu mỗi lượt forward một token.
+`--temperature=0.7` chuyển sang lấy mẫu mỗi lượt forward một token, đọc
+`--context` token cuối.
 Truyền các tùy chọn này qua `ARGS`. Checkpoint demo cần
 `ARGS='--checkpoint=test/spectron/models/finetune.nimq --tokenizer=test/spectron/models/spectron_bpe_tokenizer.json'`.
+
+Đối chiếu giải mã theo block với greedy trên cùng prompt:
+
+```sh
+make spectron-nexus block-decode ARGS='--context=128 --block=16 --tokens=64 --prompt="def fibonacci(n):"'
+```
 
 
 ## Khi trainer khởi động
@@ -546,7 +571,8 @@ Sửa các `CFG_*` ở đầu `test/spectron/test_nimformer.nim`, rồi build l�
   lần sinh thử cuối training; temperature 0 dùng greedy.
 
 Để thử nhanh với corpus demo, sửa `CFG_N_STEPS` thành `100`, batch thành
-`4`, seq thành `64`, rồi chạy `make run-metal`. Ở chế độ packed, truyền
+`4`, seq thành `64`, rồi chạy `make spectron-nexus training backend=metal`.
+Ở chế độ packed, truyền
 `--steps`, `--batch` và `--lr` qua `ARGS`.
 
 Khi load checkpoint, kiến trúc được lấy từ checkpoint; thay constants về

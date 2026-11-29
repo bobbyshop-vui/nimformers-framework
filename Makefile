@@ -93,19 +93,18 @@ CLEAN_BINS      := $(TEST_BIN) $(GRAFT_BIN) $(FINETUNE_BIN) $(INFER_LORA_BIN) $(
                    $(COMPACT_LORA_BIN) $(MIGRATE_LORA_BIN) $(MAMBA3_HF_FINETUNE_BIN) $(NIM_INFER_BIN) $(SPECTRON_BIN) \
                    $(HOOK_PLUGIN_BIN) $(BYBYLANG_TEST_BINS) $(addsuffix .nim,$(BYBYLANG_TEST_BINS))
 
-.PHONY: shaders all build run run-cpu run-metal run-vulkan run-opencl run-cuda clean \
+.PHONY: shaders all build clean spectron-nexus \
         download download-models download-fir-models download-datasets download-codestral-tokenizer \
         download-spectron-scale-data download-spectron-hrm-eos \
         prepare-spectron-data prepare-spectron-scale-data prepare-spectron-eos-data build-spectron-packer \
         build-graft build-finetune build-infer-lora build-compact-lora \
-        build-migrate-lora build-nim-inference build-spectron build-spectron-trainer build-shared build-for-python \
-        run-spectron-block-decode \
+        build-migrate-lora build-nim-inference build-spectron-trainer build-shared build-for-python \
         init-submodules \
         python-test python-example c-example bybylang-test hook-plugin-test bench-gflops \
-        graft finetune-mamba finetune-codestral-vulkan finetune-codestral-metal hf-train build-hf-train infer-lora infer-mamba infer-deepseek run-spectron mamba-pipeline \
+        graft finetune-mamba finetune-codestral-vulkan finetune-codestral-metal hf-train build-hf-train infer-lora infer-mamba infer-deepseek mamba-pipeline \
         build-formers build-formers-arm64 formers-cli firlift formers flash-attention-test q4-gemv-test q4-gemm-test formers-test formers-fir-test formers-smoke formers-clean
 
-all: build run
+all: build
 
 # Umbrella build: shared runtime/worker for Nim, C, Python and other FFI users,
 # plus the Spectron training executable kept as the repository's primary demo.
@@ -113,34 +112,49 @@ build: build-shared
 	$(NIM) check $(NIMFLAGS) --nimcache:$(SPECTRON_BUILD_NIMCACHE) $(TEST_SRC)
 	$(NIM) c $(NIMFLAGS) --nimcache:$(SPECTRON_BUILD_NIMCACHE) $(TEST_SRC)
 
-run:
-	$(NIM) check $(NIMFLAGS) $(TEST_SRC)
-	$(NIM) c $(NIMFLAGS) $(TEST_SRC)
-	./test/spectron/$(TEST_BIN) $(ARGS)
-
-run-cpu:
-	$(NIM) check $(NIMFLAGS) -d:backend=cpu $(TEST_SRC)
-	$(NIM) c $(NIMFLAGS) -d:backend=cpu $(TEST_SRC)
-	./test/spectron/$(TEST_BIN) $(ARGS)
-
-run-metal:
+# ── Spectron-Nexus: make spectron-nexus <command> [backend=metal|vulkan] [ARGS='...'] ──
+#   training      build test/spectron/test_nimformer for the backend, then train
+#   inference     build the chat, then answer with confidence-guided parallel block generation
+#   block-decode  build block_decode, then compare block decoding with greedy decoding
+# The backend defaults to metal on macOS and vulkan elsewhere; only GPU backends are accepted.
 ifeq ($(IS_MACOS),yes)
-	$(NIM) check $(NIMFLAGS) -d:backend=metal $(TEST_SRC)
-	$(NIM) c $(NIMFLAGS) -d:backend=metal $(TEST_SRC)
-	./test/spectron/$(TEST_BIN) $(ARGS)
+backend ?= metal
 else
-	@echo "Metal is only supported on macOS"
+backend ?= vulkan
+endif
+SPECTRON_NEXUS_COMMANDS := training inference block-decode
+SPECTRON_NEXUS_COMMAND := $(word 2,$(MAKECMDGOALS))
+SPECTRON_NEXUS_NIMCACHE := nimcache/spectron-nexus-$(backend)
+SPECTRON_NEXUS_FLAGS = $(NIMFLAGS) -d:backend=$(backend)
+ifeq ($(firstword $(MAKECMDGOALS)),spectron-nexus)
+# The command words are arguments of spectron-nexus, not targets of their own.
+$(SPECTRON_NEXUS_COMMANDS):
+	@:
 endif
 
-run-vulkan:
-	$(NIM) check $(NIMFLAGS) -d:backend=vulkan $(TEST_SRC)
-	$(NIM) c $(NIMFLAGS) -d:backend=vulkan $(TEST_SRC)
+spectron-nexus:
+ifneq ($(backend),metal)
+ifneq ($(backend),vulkan)
+	@echo "[spectron-nexus] backend must be metal or vulkan (got '$(backend)')"
+	@exit 1
+endif
+endif
+ifeq ($(SPECTRON_NEXUS_COMMAND),training)
+	@echo "[spectron-nexus] training on $(backend)"
+	$(NIM) c $(SPECTRON_NEXUS_FLAGS) --nimcache:$(SPECTRON_NEXUS_NIMCACHE)/training $(TEST_SRC)
 	$(RUN_PREFIX)test/spectron/$(TEST_BIN) $(ARGS)
-
-run-opencl:
-	$(NIM) check $(NIMFLAGS) -d:backend=opencl $(TEST_SRC)
-	$(NIM) c $(NIMFLAGS) -d:backend=opencl $(TEST_SRC)
-	./test/spectron/$(TEST_BIN) $(ARGS)
+else ifeq ($(SPECTRON_NEXUS_COMMAND),inference)
+	@echo "[spectron-nexus] inference on $(backend)"
+	$(NIM) c $(SPECTRON_NEXUS_FLAGS) --nimcache:$(SPECTRON_NEXUS_NIMCACHE)/inference -o:$(SPECTRON_BIN) $(SPECTRON_SRC)
+	$(RUN_PREFIX)$(SPECTRON_BIN) $(ARGS)
+else ifeq ($(SPECTRON_NEXUS_COMMAND),block-decode)
+	@echo "[spectron-nexus] block decoding on $(backend)"
+	$(NIM) c $(SPECTRON_NEXUS_FLAGS) --nimcache:$(SPECTRON_NEXUS_NIMCACHE)/block -o:$(SPECTRON_BLOCK_BIN) test/spectron/block_decode.nim
+	$(SPECTRON_BLOCK_BIN) $(ARGS)
+else
+	@echo "Usage: make spectron-nexus training|inference|block-decode [backend=metal|vulkan] [ARGS='...']"
+	@exit 1
+endif
 
 clean:
 ifeq ($(IS_WINDOWS),yes)
@@ -153,10 +167,6 @@ else
 	$(RM_F) model_*.nimq
 	$(RM_RF) other/formers.n/build $(FORMERS_CLI)
 endif
-run-cuda:
-	$(NIM) check $(NIMFLAGS) -d:backend=cuda $(TEST_SRC)
-	$(NIM) c $(NIMFLAGS) -d:backend=cuda $(TEST_SRC)
-	./test/spectron/$(TEST_BIN) $(ARGS)
 
 # Download public Hugging Face assets into the paths used by inference/training.
 download-models: download-fir-models download-spectron-hrm-eos
@@ -235,6 +245,9 @@ download-spectron-scale-data:
 	@command -v hf >/dev/null 2>&1 || { echo "hf not found: pip install -U huggingface_hub"; exit 1; }
 	hf download $(SPECTRON_DATA_REPO) --repo-type $(SPECTRON_DATA_REPO_TYPE) --revision $(SPECTRON_DATA_REVISION) \
 	  --include "$(SPECTRON_DATA_SUBDIR)/*" --local-dir "$(SPECTRON_DATA_ROOT)"
+	@test -s "$(SPECTRON_DATA_ROOT)/$(SPECTRON_DATA_SUBDIR)/manifest.json"
+	@test -s "$(SPECTRON_DATA_ROOT)/$(SPECTRON_DATA_SUBDIR)/python-code-jsonl.bin" || { echo "Downloaded Spectron corpus is missing python-code-jsonl.bin"; exit 1; }
+	@test -s "$(SPECTRON_DATA_ROOT)/$(SPECTRON_DATA_SUBDIR)/python-code-jsonl.tokens" || { echo "Downloaded Spectron corpus is missing the Python JSONL token receipt"; exit 1; }
 
 download: download-datasets
 
@@ -352,14 +365,6 @@ build-migrate-lora:
 build-nim-inference:
 	$(NIM) check $(NIMFLAGS) $(NIM_INFER_SRC)
 	$(NIM) c $(NIMFLAGS) --nimcache:$(NIM_INFER_NIMCACHE) -o:$(NIM_INFER_BIN) $(NIM_INFER_SRC)
-
-build-spectron:
-	$(NIM) check $(NIMFLAGS) $(SPECTRON_SRC)
-	$(NIM) c $(NIMFLAGS) -o:$(SPECTRON_BIN) $(SPECTRON_SRC)
-
-run-spectron-block-decode:
-	$(NIM) c $(NIMFLAGS) --nimcache:$(SPECTRON_BUILD_NIMCACHE)/block -o:$(SPECTRON_BLOCK_BIN) test/spectron/block_decode.nim
-	$(SPECTRON_BLOCK_BIN) $(ARGS)
 
 # Build test/spectron/test_nimformer for one GPU backend without running it (Colab uses vulkan).
 SPECTRON_TRAIN_BACKEND ?= vulkan
@@ -580,10 +585,6 @@ formers-smoke:
 
 formers-clean:
 	$(MAKE) -C other/formers.n clean
-
-run-spectron: build-spectron
-	@echo "[run-spectron] Running: $(RUN_PREFIX)$(SPECTRON_BIN) $(ARGS)"
-	$(RUN_PREFIX)$(SPECTRON_BIN) $(ARGS)
 
 # ── mamba-pipeline: runs the whole finetunemamba.sh (existing env variables
 # set SKIP_TO_FINETUNE automatically when an adaptive checkpoint exists - see the script) ──

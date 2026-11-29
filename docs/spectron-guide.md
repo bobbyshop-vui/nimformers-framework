@@ -8,10 +8,11 @@ module and a training program when compiled as the main module. It uses
 embeddings, Spectron blocks combining Linear++ attention with Mamba2SSD,
 a final LayerNorm, then a vocabulary projection. It has its own model and tokenizer.
 
-## Train the MoE on 5 billion tokens
+## Train the MoE on the expanded packed corpus
 
-`test/spectron/data/scale5b/` contains 4.5 billion English tokens and 500 million
-tokens for code, distillation, and syntax exercises. The English sources are
+`test/spectron/data/scale5b/` contains 4.5 billion English tokens and a base
+500 million code tokens for CodeParrot, distillation, and syntax exercises.
+The English sources are
 [English Wikipedia](https://huggingface.co/datasets/wikimedia/wikipedia) and
 [TinyStories](https://huggingface.co/datasets/roneneldan/TinyStories). Most of
 the code allocation is raw Python from permissively licensed repositories in
@@ -24,12 +25,23 @@ objective covers every message, including assistant `tool_calls`, function
 names and argument strings, call IDs, tool results, and error flags. The
 manifest reports how many conversations, calls, and results were included.
 
-The existing 756-ID BPE vocabulary uses 10 bits per ID in a little-endian
-`uint8` stream. Training shards occupy 6.25 GB, with an extra 1.25 MB for
-500,000 validation tokens per domain. The trainer maps the shards and samples
-them by the token counts in the manifest.
+The packed corpus also includes the structured Python/code examples from
+`nim_python_code_dataset_mega.jsonl` and `python_code_dataset_1.jsonl` through
+`python_code_dataset_5.jsonl`. The builder serializes their topic or context,
+language, note or explanation, and code into `python-code-jsonl.bin`, stored
+alongside the existing shards. This adds their measured token count on top of
+the original 5 billion tokens. The current shard contains 461,119,807 tokens,
+for 5,461,119,807 total training tokens; the exact total is recorded in
+`test/spectron/data/scale5b/manifest.json`. Run `make prepare-spectron-scale-data`
+to add the shard to an existing corpus. The existing packed shards are reused.
 
-The packed corpus is published in
+The existing 756-ID BPE vocabulary uses 10 bits per ID in a little-endian
+`uint8` stream. The original training shards occupy 6.25 GB; the Python JSONL
+shard adds 576,399,759 bytes. There is an extra 1.25 MB for 500,000 validation
+tokens per domain. The trainer maps the shards and samples them by token count
+in the manifest.
+
+The original packed corpus is published in
 [bobbydeveloper2014/bybyai-spectron](https://huggingface.co/bobbydeveloper2014/bybyai-spectron/tree/main/data/scale5b)
 under `data/scale5b/`. Install it into `test/spectron/data/scale5b/` from the
 repository root with Python 3.11 or later and `curl`:
@@ -40,10 +52,12 @@ make download
 
 `make download` runs `download-spectron-scale-data` and the other dataset
 downloads. To fetch only the packed corpus, run
-`make download-spectron-scale-data`. The downloader pins the Hub commit,
-resumes partial files, and checks each shard's byte count and SHA-256 hash
-from the manifest. Shards that are already installed and match their hash
-are not downloaded again.
+`make download-spectron-scale-data`. It downloads the selected Hub revision
+(`main` by default), preserving the `data/scale5b/` directory under
+`test/spectron/`, then checks that the manifest, Python JSONL token shard, and
+its token receipt are present. This target does not independently verify each
+shard's SHA-256. Use `make prepare-spectron-scale-data` to rebuild the packed
+corpus from the local sources; existing shards are reused.
 
 In the published distill shard, email addresses, user and host names, local
 path identifiers, and credential patterns are masked. Every conversation,
@@ -66,7 +80,7 @@ weights. An auxiliary loss balances routing and `expert_tokens` reports the
 number of tokens routed to each expert.
 
 ```sh
-make run-metal ARGS='--dataset=test/spectron/data/scale5b --moe-experts=2 --batch=16 --seq=128 --steps=6000'
+make spectron-nexus training backend=metal ARGS='--dataset=test/spectron/data/scale5b --moe-experts=2 --batch=16 --seq=128 --steps=6000'
 ```
 
 MoE runs save to `test/spectron/models/moe/finetune.nimq` unless
@@ -74,8 +88,10 @@ MoE runs save to `test/spectron/models/moe/finetune.nimq` unless
 `test/spectron/models/finetune.nimq` unchanged. Choose the largest batch that
 fits in memory; each step samples `batch × seq` prediction positions.
 
-Run the same command to resume for another 6,000 steps. The log reports
-`step`, `epoch`, and cumulative tokens. An epoch counts five billion
+`--steps=6000` sets the final optimizer step. A resume from step 5,000 runs
+1,000 updates. The trainer exits when the checkpoint is already at or above
+the requested step. The log reports `step`, `epoch`, and cumulative tokens.
+An epoch counts 5,461,119,807
 successful prediction positions. The checkpoint stores the router, each
 expert, and Adam moments with per-expert update counts. Run with
 `--steps=0 --moe-experts=3` on the same checkpoint to grow it to three
@@ -232,6 +248,9 @@ files from CodeParrot with their original record boundaries. With
 clean windows that cross those boundaries. The model adds one EOS ID
 after the 756 BPE IDs. The default loss weight for EOS targets is 8. Use
 `--eos-rows` and `--eos-weight` to adjust the mix and weight.
+Use `--eos-data=off` for a training stage with no EOS examples, even when the
+checkpoint already contains an EOS ID. Omitting that option on a later resume
+re-enables the dataset's `eos/` corpus automatically.
 
 `--resume-from=PATH` restores weights, Adam and step count when the output
 checkpoint is missing. Later runs resume from the output file. Enabling
@@ -391,7 +410,7 @@ paths.
 Start on Metal from the existing Spectron weights:
 
 ```sh
-make run-metal ARGS='--dataset=test/spectron/data/packed --init-checkpoint=test/spectron/models/finetune.nimq --steps=6000'
+make spectron-nexus training backend=metal ARGS='--dataset=test/spectron/data/packed --init-checkpoint=test/spectron/models/finetune.nimq --steps=6000'
 ```
 
 The new run saves to `test/spectron/models/finetune_packed.nimq`. To continue
@@ -399,7 +418,7 @@ from that file, omit `--init-checkpoint`. The packed checkpoint stores the
 completed step and Adam moments. The step seeds the batch sampler and drives
 the learning-rate schedule across resumes. Supply `--checkpoint=PATH` for a
 separate run. The tokenizer must match the one used to encode the dataset.
-Use `make run-vulkan` with the same arguments on a Vulkan system.
+Set `backend=vulkan` on a Vulkan system.
 
 The model reuses forward activations during backpropagation. The packed
 trainer starts with linear learning-rate warmup, uses cosine decay and clips
@@ -438,7 +457,7 @@ Run `./test/spectron/test_nimformer --help` for the packed options.
 To chat with the packed checkpoint:
 
 ```sh
-make run-spectron ARGS='--checkpoint=test/spectron/models/finetune_packed.nimq --tokenizer=test/spectron/data/packed/tokenizer.json'
+make spectron-nexus inference ARGS='--checkpoint=test/spectron/models/finetune_packed.nimq --tokenizer=test/spectron/data/packed/tokenizer.json'
 ```
 
 
@@ -456,42 +475,51 @@ The first command downloads six code JSONLs. If data already exists, start
 with `make build`. That target builds the shared runtime and worker, then
 checks/compiles the Spectron trainer; running the binary trains. Use
 `make build-shared` to build only the shared runtime and worker.
-Combine the steps on macOS:
+Build and launch the trainer with a GPU backend:
 
 ```sh
-make run-metal
+make spectron-nexus training backend=metal
+make spectron-nexus training backend=vulkan
 ```
 
-On a system with a Vulkan loader and driver, use `make run-vulkan` to check,
-compile with `-d:backend=vulkan`, and run the same Spectron trainer. The target
-has no macOS-only gate. The trainer follows the `CFG_*` settings below; this is
-not Mamba3 inference.
-
-Or use `make run` for automatic backend detection. Each launch trains an
-additional `CFG_N_STEPS` steps, generates from `CFG_GEN_PROMPT`, then exits.
+`backend` defaults to Metal on macOS and Vulkan elsewhere. The demo trainer
+trains an additional `CFG_N_STEPS` steps per launch, generates from
+`CFG_GEN_PROMPT`, and exits.
 
 Chat with a trained checkpoint:
 
 ```sh
-make run-spectron
+make spectron-nexus inference ARGS='--max-tokens=512'
 ```
 
 This compiles `test/spectron/test_inferencespectron.nim` into
 `./test_inferencespectron`, loads checkpoint/tokenizer, and accepts prompts
 at `>>>`. Enter `exit` or `quit` to stop. Chat keeps session history and
-produces up to 128 tokens per turn. By default it loads
+produces up to `--max-tokens=128` tokens per turn (a multiple of `--block`
+for block generation). By default it loads
 `test/spectron/models/hrm-eos/finetune.nimq` with
 `test/spectron/data/scale5b/tokenizer.json`. It answers with
 confidence-guided parallel block generation (`--block=16 --context=128
 --tau=0.9`), so each reply equals greedy decoding and ends at EOS when the
 checkpoint has one. A `[block]` line after each reply prints its tokens and
-passes. For a checkpoint whose blocks have experts, a `[moe]` line per block
+passes. Inference reuses the same batch and context dimensions across passes,
+padding causal windows on the right. The GPU forward keeps trunk weights
+resident and returns only logits for the positions being checked. The
+`[decode-plan]` line reports the batch, context, and prepared micro kernels.
+For a checkpoint whose blocks have experts, a `[moe]` line per block
 follows: `expert_tokens` counts the rows that the block's router sent to each
 expert for the reply, over every forward pass and every HRM pass of the
 block, and `chosen_p` is the mean router probability of the chosen experts.
-`--temperature=0.7` samples one token per forward pass instead.
+`--temperature=0.7` samples one token per forward pass instead, from the last
+`--context` tokens.
 Pass these options in `ARGS`. The demo checkpoint needs
 `ARGS='--checkpoint=test/spectron/models/finetune.nimq --tokenizer=test/spectron/models/spectron_bpe_tokenizer.json'`.
+
+Compare the default block policy with greedy on a fixed prompt:
+
+```sh
+make spectron-nexus block-decode ARGS='--context=128 --block=16 --tokens=64 --prompt="def fibonacci(n):"'
+```
 
 
 ## Trainer startup
@@ -564,7 +592,8 @@ Edit `CFG_*` near the top of `test/spectron/test_nimformer.nim`, then rebuild:
   generation at the end of training; temperature 0 uses greedy decoding.
 
 For a shorter demo trial, set steps to `100`, batch to `4`, sequence length
-to `64`, then run `make run-metal`. For packed training, use the
+to `64`, then run `make spectron-nexus training backend=metal`. For packed
+training, use the
 `--steps`, `--batch`, and `--lr` options in `ARGS`.
 
 A loaded checkpoint supplies its own architecture; changing model-size
