@@ -228,25 +228,122 @@ Nó train tiếp không có HRM và log in `[hrm] off`. Muốn thêm HRM, hãy t
 ### Học token dừng
 
 `make download-spectron-hrm-eos` lấy `test/spectron/models/hrm-eos/finetune.nimq`
-khi file chưa có. Đây là bản MoE upcycle từ checkpoint dense ở bước 2900, gồm
-trọng số, Adam, bố cục HRM và ID EOS để train tiếp. [Checkpoint trên Hugging Face](https://huggingface.co/bobbydeveloper2014/bybyai-spectron/blob/main/finetune.nimq)
+khi file chưa có. Đây là bản MoE upcycle từ checkpoint dense ở bước 2900, rồi
+train thêm 17.500 bước, gồm trọng số, Adam, bố cục HRM và ID EOS để train
+tiếp. [Checkpoint trên Hugging Face](https://huggingface.co/bobbydeveloper2014/bybyai-spectron/blob/main/finetune.nimq)
 
-`make prepare-spectron-eos-data` đóng gói câu trả lời từ Dolly và file Python
-hoàn chỉnh từ CodeParrot, giữ ranh giới của từng mẫu. Với
-`--eos-data=test/spectron/data/scale5b/eos`, trainer dành một phần tư batch
-cho các cửa sổ sạch đi qua những ranh giới đó. EOS có ID 756, nằm ngoài
-756 ID BPE. Trọng số loss mặc định của mỗi nhãn EOS là 8. Điều chỉnh bằng
-`--eos-rows` và `--eos-weight`.
-Dùng `--eos-data=off` để chạy một giai đoạn không lấy mẫu EOS, kể cả khi
-checkpoint đã có ID EOS. Khi resume ở giai đoạn sau và bỏ tùy chọn này,
-trainer tự nạp corpus `eos/` của dataset.
+Trainer lấy mẫu EOS trực tiếp từ `--dataset`. Lúc khởi động, nó đọc một số
+đoạn trong các shard và tìm dòng trống trước phần mở đầu nhận biết được,
+chẳng hạn đầu mẫu code có cấu trúc hoặc đầu truyện. Corpus chỉ lưu luồng
+token nối tiếp nhau, nên các ranh giới này là ước lượng. Theo mặc định,
+trainer chèn EOS ở những vị trí đó trong một phần tư batch. Dùng
+`--eos-rows` và `--eos-weight` để chỉnh số hàng và trọng số của nhãn EOS
+(mặc định là 8).
 
 `--resume-from=PATH` dùng trọng số, Adam và số bước từ checkpoint packed
 khi file `--checkpoint` chưa tồn tại. Các lượt sau resume từ file đích.
-Lần đầu bật EOS mở rộng embedding và lớp chiếu đầu ra thêm một ID.
-Log `[eos-val]` đo số lần chọn EOS đúng ranh giới, số lần chọn sớm và xác
-suất trung bình tại ranh giới. Chat dừng ở EOS. Giải mã theo block dừng
-khi EOS đã được xác minh trong từng dòng.
+Checkpoint chưa có EOS được thêm một hàng vào embedding và lớp chiếu
+đầu ra ở ID 756 với BPE mặc định. Log `[eos-val]` đo số lần chọn EOS đúng,
+số lần chọn sớm và xác suất EOS tại các ranh giới suy ra từ tập validation.
+Chat dừng ở EOS. Giải mã theo block dừng khi EOS đã được xác minh trong từng dòng.
+
+### Train trên nhiều máy qua LAN
+
+Nhiều máy Mac, hoặc máy khác có GPU, trong cùng một mạng có thể cùng train
+một model qua [LAN group](distributed.vi.md#chạy-trên-nhiều-máy-qua-mạng-lan).
+Coordinator là máy giữ dataset và checkpoint. Mỗi bước, nó lấy mẫu `--batch`
+hàng của mình cộng với hàng của mọi worker, theo đúng thứ tự mà một máy lấy
+mẫu cả batch gộp. Nó gửi cho mỗi worker các hàng của worker đó, kèm trọng số
+khi trọng số đã đổi, và mỗi worker trả gradient về. Coordinator lấy trọng số
+theo số target của từng máy, nên ra đúng gradient của cả batch, rồi clip và
+cập nhật Adam một lần. Checkpoint, đánh giá và log nằm ở coordinator. Worker
+chỉ cần trainer build từ cùng revision của repo; coordinator cảnh báo khi
+build của worker khác mình.
+
+Trên coordinator, ở đây với 16 hàng mỗi bước:
+
+```sh
+make spectron-nexus training backend=metal ARGS="--dataset=test/spectron/data/scale5b \
+  --checkpoint=test/spectron/models/hrm-eos/finetune.nimq --batch=16 --seq=64 \
+  --steps=12000 --decay-steps=12000 --eval-every=200 --eval-batches=4 \
+  --checkpoint-every=100 --log-every=20 --lan-listen=29517 --lan-workers=1"
+```
+
+Coordinator in địa chỉ để worker kết nối, ví dụ
+`[lan] Listening on 0.0.0.0:29517 for spectron-packed/1 workers; they join 192.168.1.7:29517`.
+Trên worker, ở đây với 32 hàng mỗi bước:
+
+```sh
+make spectron-nexus training backend=metal ARGS="--lan-join=192.168.1.7:29517 --batch=32"
+```
+
+Khi đó mỗi bước train 48 hàng. Worker chỉ nhận `--lan-join`, `--batch`,
+`--backend` và `--tensor-cores`; coordinator gửi model và các thiết lập còn
+lại. Trên macOS, khi tường lửa hỏi, hãy cho phép `test_nimformer` trên
+coordinator nhận kết nối đến.
+
+Worker mount repo của coordinator qua mạng có thể chạy luôn bản build của
+coordinator thay vì tự build. Từ thư mục gốc của repo đã mount:
+
+```sh
+./test/spectron/test_nimformer --lan-join=192.168.1.7:29517 --batch=32
+```
+
+File này chứa sẵn các kernel Metal, còn worker không đọc dataset hay
+checkpoint, nên không cần file nào khác. Trên máy Mac chip Apple, Rosetta 2
+chạy được file build trên máy Mac Intel. Nếu shell báo
+`bad CPU type in executable`, hãy cài Rosetta một lần bằng
+`softwareupdate --install-rosetta`. Khi đó hai máy chạy cùng một bản build
+nên coordinator không in cảnh báo về build.
+
+Hai máy Mac nối bằng cáp Thunderbolt 3 hoặc 4 cũng tạo thành một mạng là
+Thunderbolt Bridge, truyền trọng số và gradient của mỗi bước nhanh hơn Wi-Fi.
+Cáp sạc USB-C thì không tạo được mạng này. Đặt cho mỗi máy một địa chỉ cố định
+trên bridge, ở đây là 10.0.0.1 trên coordinator:
+
+```sh
+sudo networksetup -setmanual "Thunderbolt Bridge" 10.0.0.1 255.255.255.0
+```
+
+và 10.0.0.2 trên worker:
+
+```sh
+sudo networksetup -setmanual "Thunderbolt Bridge" 10.0.0.2 255.255.255.0
+```
+
+System Settings → Network → Thunderbolt Bridge → Details → TCP/IP cũng đặt
+được các địa chỉ này. Với `--lan-listen=29517`, coordinator nghe trên mọi
+interface nên lệnh của nó giữ nguyên. Worker kết nối vào địa chỉ bridge,
+`--lan-join=10.0.0.1:29517`, thay vì địa chỉ in trong dòng `[lan]`.
+
+Từ checkpoint `hrm-eos` ở step 10000, chạy 16 + 32 hàng qua loopback và chạy
+`--batch=48` trên một máy cho cùng loss, gradient norm, `expert_tokens`, số
+EOS và số draft trong hai bước. Sau đó trọng số của hai lượt chỉ lệch 1,3e-8
+so với chuẩn của chúng, trong khi hai bước cập nhật làm trọng số đổi 1,1e-4.
+Mỗi máy tính balance loss của MoE trên các hàng của mình. Các hàng EOS
+(`--eos-rows`, mặc định một phần tư batch) tính theo batch gộp và chia theo
+tỷ lệ batch của từng máy.
+
+`--lan-workers=N` chờ đủ N worker trước bước đầu tiên. Worker cũng có thể vào
+sau; coordinator nhận worker mới ở đầu mỗi bước. Khi một worker dừng hoặc mất
+kết nối, coordinator bỏ worker đó, không tính các hàng của nó trong bước ấy
+vào việc train lẫn số token, rồi chạy tiếp. Worker tự kết nối lại, kể cả khi
+coordinator dừng giữa chừng rồi chạy lại trên cùng cổng, và thoát sau bước
+cuối. `--lan-timeout=600` đặt số giây không có tiến triển trước khi coi
+worker là đã mất.
+
+Sau mỗi dòng `[train]` có một dòng `[lan]`:
+
+```text
+[lan] step=10002 workers=1 batch=16+32 local_s=1.600 wait_s=0.713 worker1_s=2.313
+```
+
+`batch` liệt kê số hàng của coordinator và của từng worker. `local_s` là thời
+gian tính trung bình mỗi bước của coordinator, `wait_s` là thời gian trung bình
+nó chờ gradient của worker sau đó, còn `workerK_s` là thời gian tính trung bình
+của worker K. Nếu `wait_s` cứ cao, worker đang chậm hơn coordinator, tính cả
+thời gian truyền qua mạng: hãy giảm số hàng của worker hoặc tăng số hàng của
+coordinator.
 
 ### Giải mã song song theo block
 

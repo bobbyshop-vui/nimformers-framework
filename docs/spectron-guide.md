@@ -239,25 +239,123 @@ and the log prints `[hrm] off`. To add HRM, start a new `--checkpoint` with
 
 `make download-spectron-hrm-eos` restores
 `test/spectron/models/hrm-eos/finetune.nimq` when the file is missing. It is
-the MoE upcycled from the dense step-2900 checkpoint, with the weights, Adam
-state, HRM layout and EOS ID for resuming training. [Hugging Face checkpoint](https://huggingface.co/bobbydeveloper2014/bybyai-spectron/blob/main/finetune.nimq)
+the MoE upcycled from the dense step-2900 checkpoint, then trained for 17,500
+steps, with the weights, Adam state, HRM layout and EOS ID for resuming
+training. [Hugging Face checkpoint](https://huggingface.co/bobbydeveloper2014/bybyai-spectron/blob/main/finetune.nimq)
 
-`make prepare-spectron-eos-data` packs complete Dolly answers and Python
-files from CodeParrot with their original record boundaries. With
-`--eos-data=test/spectron/data/scale5b/eos`, one quarter of each batch uses
-clean windows that cross those boundaries. The model adds one EOS ID
-after the 756 BPE IDs. The default loss weight for EOS targets is 8. Use
-`--eos-rows` and `--eos-weight` to adjust the mix and weight.
-Use `--eos-data=off` for a training stage with no EOS examples, even when the
-checkpoint already contains an EOS ID. Omitting that option on a later resume
-re-enables the dataset's `eos/` corpus automatically.
+The packed trainer gets its EOS examples from `--dataset`. At startup it
+samples the existing shards and looks for blank separators followed by
+recognizable starts, such as a structured code example or a new story.
+The packed format stores a flat token stream, so it can only infer the
+original boundaries. The trainer inserts EOS in clean windows at those
+positions for one quarter of each batch by default. Use `--eos-rows` and
+`--eos-weight` to adjust the mix and target weight (default 8).
 
 `--resume-from=PATH` restores weights, Adam and step count when the output
-checkpoint is missing. Later runs resume from the output file. Enabling
-EOS adds a row to the embedding and output projection. The `[eos-val]`
-log reports correct stops, early stops and average EOS probability at
-document ends. Chat stops at EOS. The block decoder stops each row when
-it verifies EOS.
+checkpoint is missing. Later runs resume from the output file. A checkpoint
+without EOS gains an embedding and output row at ID 756 for the default BPE.
+The `[eos-val]` log reports correct stops, early stops and average EOS
+probability on inferred boundaries from the validation split. Chat stops
+at EOS. The block decoder stops each row when it verifies EOS.
+
+### Train on several machines over the LAN
+
+Several Macs, or other machines with a GPU, on one network can train one
+model together through a [LAN group](distributed.md#work-across-machines-on-a-lan).
+The coordinator is the machine with the dataset and the checkpoint. Each step
+it samples its own `--batch` rows plus every worker's rows, in the order one
+machine would sample the combined batch. It sends each worker its rows, and
+the weights when they changed, and each worker returns its gradients. The
+coordinator weights each machine's gradients by its target count, which gives
+the gradient of the whole batch, then clips it and applies one Adam update.
+The checkpoint, evaluation and logs stay on the coordinator. Workers need
+only the trainer built from the same revision of the repository; the
+coordinator warns when a worker's build differs.
+
+On the coordinator, here with 16 rows per step:
+
+```sh
+make spectron-nexus training backend=metal ARGS="--dataset=test/spectron/data/scale5b \
+  --checkpoint=test/spectron/models/hrm-eos/finetune.nimq --batch=16 --seq=64 \
+  --steps=12000 --decay-steps=12000 --eval-every=200 --eval-batches=4 \
+  --checkpoint-every=100 --log-every=20 --lan-listen=29517 --lan-workers=1"
+```
+
+It prints the address the workers use, for example
+`[lan] Listening on 0.0.0.0:29517 for spectron-packed/1 workers; they join 192.168.1.7:29517`.
+On a worker, here with 32 rows per step:
+
+```sh
+make spectron-nexus training backend=metal ARGS="--lan-join=192.168.1.7:29517 --batch=32"
+```
+
+Each step then trains 48 rows. A worker takes only `--lan-join`, `--batch`,
+`--backend` and `--tensor-cores`; the coordinator sends the model and the
+other settings. On macOS, allow incoming connections for `test_nimformer` on
+the coordinator when the firewall asks.
+
+A worker that mounts the coordinator's repository over the network can run
+the coordinator's build instead of building its own. From the mounted
+repository root:
+
+```sh
+./test/spectron/test_nimformer --lan-join=192.168.1.7:29517 --batch=32
+```
+
+The binary contains its Metal kernels, and a worker reads no dataset or
+checkpoint, so it needs no other file. On a Mac with Apple silicon, Rosetta 2
+runs a binary built on an Intel Mac. If the shell reports
+`bad CPU type in executable`, install Rosetta once with
+`softwareupdate --install-rosetta`. Both machines then run the same build, so
+the coordinator prints no build warning.
+
+Two Macs joined by a Thunderbolt 3 or 4 cable also form a network, the
+Thunderbolt Bridge, which carries each step's weights and gradients faster
+than Wi-Fi. A USB-C charging cable does not form it. Give each Mac a fixed
+address on the bridge, here 10.0.0.1 on the coordinator:
+
+```sh
+sudo networksetup -setmanual "Thunderbolt Bridge" 10.0.0.1 255.255.255.0
+```
+
+and 10.0.0.2 on the worker:
+
+```sh
+sudo networksetup -setmanual "Thunderbolt Bridge" 10.0.0.2 255.255.255.0
+```
+
+System Settings → Network → Thunderbolt Bridge → Details → TCP/IP sets the
+same addresses. With `--lan-listen=29517` the coordinator listens on every
+interface, so its command stays the same. The worker joins the bridge address,
+`--lan-join=10.0.0.1:29517`, instead of the address in the `[lan]` line.
+
+From the step-10000 `hrm-eos` checkpoint, 16 + 32 rows over loopback and
+`--batch=48` on one machine printed the same loss, gradient norm,
+`expert_tokens`, and EOS and draft counts for two steps. Their weights then
+differed by 1.3e-8 of their norm, while the two updates had changed them by
+1.1e-4. Each machine computes the MoE balance loss on its own rows. The EOS
+rows (`--eos-rows`, by default a quarter of the batch) count in the combined
+batch and split in proportion to the batch sizes.
+
+`--lan-workers=N` waits for N workers before the first step. Workers can also
+join later; they are admitted at the start of a step. When a worker stops or
+its connection breaks, the coordinator drops it, leaves its rows of that step
+untrained and out of the token count, and continues. A worker reconnects by
+itself, including after a coordinator that stopped early restarts on the same
+port, and exits after the last step. `--lan-timeout=600` sets how many seconds
+without progress make a worker lost.
+
+A `[lan]` line follows each `[train]` line:
+
+```text
+[lan] step=10002 workers=1 batch=16+32 local_s=1.600 wait_s=0.713 worker1_s=2.313
+```
+
+`batch` lists the rows of the coordinator and of each worker. `local_s` is the
+coordinator's mean compute time per step, `wait_s` the mean time it then waits
+for the workers' gradients, and `workerK_s` the mean compute time of worker K.
+When `wait_s` stays high, the workers take longer than the coordinator,
+including the network transfer: give them fewer rows, or the coordinator more.
 
 ### Parallel block decoding
 

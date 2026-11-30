@@ -2358,10 +2358,19 @@ proc accumulate(total: var SpectronGrads, grads: SpectronGrads) =
       else:
         for j in 0 ..< layers.len: addTupleInto(total.mixture.expertLayers[i][j], layers[j])
 
-proc checkedTrainStep(m: var NimformerModelSpectron, adam: var ModelAdamState,
-                      idsBatch, targetsBatch: seq[seq[int]], ctx: Backend,
-                      lr, beta2, maxGradNorm: float32, requantizeEvery: int,
-                      eosWeight = 1'f32): SpectronTrainingStep =
+type SpectronGradientStep = object
+  ## Gradients of one batch before clipping and the optimizer update. `weight`
+  ## is the batch's target count, with each EOS target counted `eosWeight`
+  ## times. Steps computed on separate rows of a batch merge into the gradient
+  ## of the whole batch as sum(weight_k * gradient_k) / sum(weight_k).
+  grads: SpectronGrads
+  loss: float32
+  weight, balanceLoss: float64
+  routes: seq[int]
+
+proc computeGradients(m: NimformerModelSpectron, idsBatch, targetsBatch: seq[seq[int]],
+                      ctx: Backend, eosWeight = 1'f32): SpectronGradientStep =
+  ## Forward and backward only. A batch without targets returns weight 0.
   # HRM deep supervision: every segment is supervised from the previous
   # segment's detached state. Segment gradients are averaged into one update
   # so the optimizer step count stays equal to the training step.
@@ -2374,13 +2383,14 @@ proc checkedTrainStep(m: var NimformerModelSpectron, adam: var ModelAdamState,
       for position, target in targets:
         if target == eos: eosOffsets.add((row * context + position) * m.vocab)
   var carry: HrmCarry
-  var grads: SpectronGrads
+  template grads: untyped = result.grads
   var lossSum = 0.0
   for _ in 0 ..< segments:
     let cache = m.forwardForBackward(idsBatch, ctx, carry)
     let logits = m.outProj.forward(cache.headInput, ctx)
     var ce = checkedCrossEntropy(logits, targetsBatch, ctx)
-    if ce.nValid == 0: return
+    if ce.nValid == 0: return SpectronGradientStep()
+    result.weight = float64(ce.nValid)
     if eosOffsets.len > 0:
       var eosLoss = 0.0
       for offset in eosOffsets:
@@ -2390,6 +2400,7 @@ proc checkedTrainStep(m: var NimformerModelSpectron, adam: var ModelAdamState,
         for id in 0 ..< m.vocab: total += exp(float64(logits.data[offset + id]) - peak)
         eosLoss += peak - float64(logits.data[offset + eos]) + ln(total)
       let weightedCount = float64(ce.nValid) + (float64(eosWeight) - 1) * float64(eosOffsets.len)
+      result.weight = weightedCount
       let scale = float32(float64(ce.nValid) / weightedCount)
       ce.loss = float32((float64(ce.loss) * float64(ce.nValid) + (float64(eosWeight) - 1) * eosLoss) / weightedCount)
       for value in ce.dLogits.data.mitems: value *= scale
@@ -2402,7 +2413,6 @@ proc checkedTrainStep(m: var NimformerModelSpectron, adam: var ModelAdamState,
     lossSum += float64(ce.loss)
   grads.mixture.balanceLoss /= float64(segments)
   result.loss = float32(lossSum / float64(segments))
-  result.gradNorm = grads.checkAndClipGradients(maxGradNorm)
   result.balanceLoss = grads.mixture.balanceLoss
   result.routes = move(grads.mixture.routes)
   if result.routes.len == 0 and grads.dBlockMoe.len > 0:
@@ -2412,12 +2422,30 @@ proc checkedTrainStep(m: var NimformerModelSpectron, adam: var ModelAdamState,
       for e, count in moe.routes: result.routes[e] += count
       result.balanceLoss += moe.balanceLoss / float64(segments * grads.dBlockMoe.len)
 
+proc applyTrainingStep(m: var NimformerModelSpectron, adam: var ModelAdamState,
+                       step: var SpectronGradientStep, ctx: Backend,
+                       lr, beta2, maxGradNorm: float32, requantizeEvery: int): SpectronTrainingStep =
+  ## Clips the gradients and applies one Adam update. A batch of weight 0 does not
+  ## update. A failed numeric check leaves the model and optimizer as they were.
+  if step.weight <= 0: return
+  result.loss = step.loss
+  result.gradNorm = step.grads.checkAndClipGradients(maxGradNorm)
+  result.balanceLoss = step.balanceLoss
+  result.routes = step.routes
+
   # Keep the current state live until the proposed update passes the numeric checks.
   var nextModel = m
   var nextAdam = adam
-  nextModel.applyGradients(nextAdam, grads, ctx, lr, beta2, requantizeEvery)
+  nextModel.applyGradients(nextAdam, step.grads, ctx, lr, beta2, requantizeEvery)
   m = move(nextModel)
   adam = move(nextAdam)
+
+proc checkedTrainStep(m: var NimformerModelSpectron, adam: var ModelAdamState,
+                      idsBatch, targetsBatch: seq[seq[int]], ctx: Backend,
+                      lr, beta2, maxGradNorm: float32, requantizeEvery: int,
+                      eosWeight = 1'f32): SpectronTrainingStep =
+  var step = m.computeGradients(idsBatch, targetsBatch, ctx, eosWeight)
+  m.applyTrainingStep(adam, step, ctx, lr, beta2, maxGradNorm, requantizeEvery)
 
 proc trainStep*(m: var NimformerModelSpectron, adam: var ModelAdamState,
                 idsBatch, targetsBatch: seq[seq[int]], ctx: Backend,

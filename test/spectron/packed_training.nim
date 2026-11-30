@@ -1,6 +1,6 @@
 ## CLI for the mmap-backed training path in test_nimformer.
 import std/[md5, monotimes, osproc, parseopt, strtabs, tempfiles, terminal, times]
-import mapped_weights
+import packed_corpus
 
 const
   PackedPrefix = "__packed."
@@ -15,8 +15,6 @@ const
   DefaultHrmLSteps = 2
   DefaultHrmSegments = 2
   DefaultDraftBlock = 16
-  PackedFiles =["code-basic.bin", "code-intermediate.bin", "code-advanced.bin",
-                 "english.bin", "val-code.bin", "val-english.bin"]
   PackedUsage = """
 Usage: test_nimformer --dataset=DIR [options]
   --checkpoint=PATH        Resume or save packed training (default finetune_packed.nimq,
@@ -55,25 +53,32 @@ Usage: test_nimformer --dataset=DIR [options]
   --draft-noise=0.5       at least 16 (0 turns it off): in each block of this many inputs,
                           the first stays clean and each later input is replaced by another
                           token with a per-block rate drawn from U(0, noise)
-  --eos-data=DIR          Mix complete-document endings into batches and learn EOS
-  --eos-data=off          Disable automatic EOS examples for this training stage
-  --eos-rows=N            Clean ending examples per batch (default one quarter)
-  --eos-weight=8         Weight assigned to true EOS targets
+  --eos-rows=N            Clean rows with EOS from --dataset (default one quarter)
+  --eos-weight=8         Loss weight for EOS targets
   --seed=1234
+  --lan-listen=29517      Train with machines on the LAN: listen on this port (or HOST:PORT).
+                          Each step trains this machine's --batch rows plus every worker's
+                          rows and applies one optimizer update for all of them
+  --lan-workers=N         Wait for N workers before the first step (default 0)
+  --lan-join=HOST:PORT    Work for that coordinator with --batch rows per step; it sends the
+                          model, the rows and the training settings
+  --lan-timeout=600       Seconds without progress before the coordinator drops a worker
 """
 
 type
   PackedTrainingOptions = object
     dataset, checkpoint, initialWeights, initialTokenizer, backendName: string
-    donor, checkpointHook, tensorCoreMode, resumeFrom, eosData: string
+    donor, checkpointHook, tensorCoreMode, resumeFrom: string
     hfRepo, hfPath, hfTokenFile: string
+    lanListen, lanJoin: string
     targetStep, batch, context, warmup, decaySteps, curriculumSteps, seed: int
+    lanWorkers, lanTimeout: int
     evalEvery, evalBatches, logEvery, saveEvery, requantizeEvery: int
     experts, moeHidden, moeHeads, moeLayers, expertWidth, expertDepth: int
     hrmCycles, hrmLSteps, hrmLLayers, hrmSegments: int
     draftBlock, eosRows: int
     lr, gradClip, beta2, draftNoise, eosWeight: float32
-    lrSet, beta2Set, hrmOff, draftBlockSet, eosDisabled: bool
+    lrSet, beta2Set, hrmOff, draftBlockSet: bool
 
   PackedOptimizer = object
     beta2, peakLr, lrScale: float32
@@ -82,22 +87,8 @@ type
     tokens: int64
     estimated: bool
 
-  PackedDomain = enum packedCode, packedEnglish
-  PackedShard = object
-    bytes: MappedView[uint8]
-    name: string
-    tokens: int
-
-  PackedCorpus = object
-    streams: seq[PackedShard]
-    training: seq[int]
-    validation: array[PackedDomain, seq[int]]
-    trainTokens, validationTokens: array[PackedDomain, int64]
-    tokenizerHash: string
-    bits, vocab: int
-    legacy: bool
-
 include eos_training
+include lan_training
 
 proc packedOptions(): PackedTrainingOptions =
   result = PackedTrainingOptions(
@@ -106,13 +97,15 @@ proc packedOptions(): PackedTrainingOptions =
     warmup: 150, decaySteps: 500_000, curriculumSteps: 4000, seed: 1234,
     beta2: 0.98, gradClip: 1, evalEvery: 500, evalBatches: 8,
     logEvery: CFG_LOG_EVERY, saveEvery: 500, moeHidden: 512, moeHeads: 8, moeLayers: 4,
-    expertWidth: 7312, expertDepth: 4, draftNoise: 0.5, eosWeight: 8)
+    expertWidth: 7312, expertDepth: 4, draftNoise: 0.5, eosWeight: 8, lanTimeout: 600)
+  var given: seq[string]
   for kind, key, val in getopt():
     if key == "help" and kind == cmdLongOption:
       echo PackedUsage
       quit(0)
     if kind != cmdLongOption or val.len == 0:
       raise newException(ValueError, "Expected --name=value. See --help.")
+    given.add(key)
     case key
     of "dataset": result.dataset = val
     of "checkpoint": result.checkpoint = val
@@ -140,13 +133,6 @@ proc packedOptions(): PackedTrainingOptions =
       result.draftBlock = parseInt(val)
       result.draftBlockSet = true
     of "draft-noise": result.draftNoise = float32(parseFloat(val))
-    of "eos-data":
-      if val == "off":
-        result.eosData = ""
-        result.eosDisabled = true
-      else:
-        result.eosData = val
-        result.eosDisabled = false
     of "eos-rows": result.eosRows = parseInt(val)
     of "eos-weight": result.eosWeight = float32(parseFloat(val))
     of "backend": result.backendName = val
@@ -173,7 +159,24 @@ proc packedOptions(): PackedTrainingOptions =
       result.lr = float32(parseFloat(val))
       result.lrSet = true
     of "grad-clip": result.gradClip = float32(parseFloat(val))
+    of "lan-listen": result.lanListen = val
+    of "lan-join": result.lanJoin = val
+    of "lan-workers": result.lanWorkers = parseInt(val)
+    of "lan-timeout": result.lanTimeout = parseInt(val)
     else: raise newException(ValueError, "Unknown option --" & key)
+  if result.lanJoin.len > 0:
+    # A worker receives the model, its rows and the training settings from the coordinator.
+    if result.lanListen.len > 0 or result.lanWorkers > 0:
+      raise newException(ValueError, "Choose either --lan-join or --lan-listen")
+    if result.batch < 1:
+      raise newException(ValueError, "--batch must be positive")
+    var ignored: seq[string]
+    for key in given:
+      if key notin ["lan-join", "batch", "backend", "tensor-cores"] and ("--" & key) notin ignored:
+        ignored.add("--" & key)
+    if ignored.len > 0:
+      echo "[lan-worker] The coordinator sets the model and the training; ignoring " & ignored.join(" ")
+    return
   if result.dataset.len == 0:
     raise newException(ValueError, "--dataset=DIR is required for packed training")
   if result.resumeFrom.len > 0 and result.initialWeights.len > 0:
@@ -219,113 +222,10 @@ proc packedOptions(): PackedTrainingOptions =
     raise newException(ValueError, "Invalid learning rate, schedule, or gradient clip")
   if not finite32(result.beta2) or result.beta2 < 0 or result.beta2 >= 1:
     raise newException(ValueError, "--beta2 must be in [0, 1)")
-
-proc addShard(corpus: var PackedCorpus, path, name: string, count: int64, context: int,
-              domain: PackedDomain, validation: bool) =
-  if count <= context or count > int.high or count > (int64.high - 7) div corpus.bits or
-      name.len == 0 or name.extractFilename() != name or name in [".", ".."]:
-    raise newException(ValueError, "Invalid packed shard: " & name)
-  let byteCount = (count * corpus.bits + 7) div 8
-  let file = path / name
-  if byteCount > int.high or getFileSize(file) != byteCount:
-    raise newException(ValueError, "Invalid packed shard size: " & file)
-  let i = corpus.streams.len
-  if validation:
-    corpus.validation[domain].add(i)
-    corpus.validationTokens[domain] += count
-  else:
-    corpus.training.add(i)
-    corpus.trainTokens[domain] += count
-  corpus.streams.add(PackedShard(
-    name: name, tokens: int(count), bytes: mappedView[uint8](mapWeights(file), 0, int(byteCount))))
-
-proc openCorpus(path: string, context: int): PackedCorpus =
-  let manifest = parseFile(path / "manifest.json")
-  case manifest["format"].getStr()
-  of "spectron-u16-v1":
-    result.bits = 16
-    result.legacy = true
-  of "spectron-u8-v2":
-    result.bits = manifest["bits_per_token"].getInt()
-  else:
-    raise newException(ValueError, "Unsupported packed dataset format")
-  let tokenizerPath = path / "tokenizer.json"
-  result.tokenizerHash = getMD5(readFile(tokenizerPath))
-  result.vocab = loadBPE(tokenizerPath).vocabSize
-  if result.tokenizerHash != manifest["tokenizer_md5"].getStr() or
-      result.vocab != manifest["vocab_size"].getInt() or result.bits notin 8 .. 16 or
-      result.vocab notin 256 .. (1 shl result.bits):
-    raise newException(ValueError, "Dataset tokenizer does not match its manifest")
-  if result.legacy:
-    for i, name in PackedFiles:
-      let domain = if i in [3, 5]: packedEnglish else: packedCode
-      result.addShard(path, name, manifest["tokens"][name].getBiggestInt(), context, domain, i >= 4)
-  else:
-    for entry in manifest["streams"]:
-      let domain = case entry["domain"].getStr()
-        of "code": packedCode
-        of "english": packedEnglish
-        else: raise newException(ValueError, "Invalid corpus domain")
-      let split = entry["split"].getStr()
-      if split notin ["train", "validation"]:
-        raise newException(ValueError, "Invalid corpus split")
-      result.addShard(path, entry["file"].getStr(), entry["tokens"].getBiggestInt(),
-                      context, domain, split == "validation")
-    if result.trainTokens[packedEnglish] != manifest["english_tokens"].getBiggestInt() or
-        result.trainTokens[packedCode] != manifest["code_tokens"].getBiggestInt():
-      raise newException(ValueError, "Corpus split totals disagree with the manifest")
-  for domain in PackedDomain:
-    if result.trainTokens[domain] <= 0 or result.validationTokens[domain] <= 0:
-      raise newException(ValueError, "Each domain needs training and validation tokens")
-
-proc sampleShard(corpus: PackedCorpus, choices: openArray[int], total: int64, rng: var Rand): int =
-  var pick = rng.rand(0'i64 .. total - 1)
-  for shard in choices:
-    if pick < corpus.streams[shard].tokens: return shard
-    pick -= corpus.streams[shard].tokens
-  raise newException(ValueError, "Invalid corpus sampling weights")
-
-proc readWindow(corpus: PackedCorpus, stream, context: int, rng: var Rand,
-                ids, targets: var seq[int]) =
-  let shard = corpus.streams[stream]
-  let start = rng.rand(shard.tokens - context - 1)
-  let source = shard.bytes.dataPtr
-  let mask = (1'u32 shl corpus.bits) - 1
-  var bit = int64(start) * corpus.bits
-  ids.setLen(context)
-  targets.setLen(context)
-  var previous = 0
-  for t in 0 .. context:
-    let offset = int(bit shr 3)
-    let shift = int(bit and 7)
-    var raw = uint32(source[offset])
-    if shift + corpus.bits > 8: raw = raw or (uint32(source[offset + 1]) shl 8)
-    if shift + corpus.bits > 16: raw = raw or (uint32(source[offset + 2]) shl 16)
-    let id = int((raw shr shift) and mask)
-    bit += corpus.bits
-    if id >= corpus.vocab:
-      raise newException(ValueError, "Invalid token ID in " & shard.name)
-    if t > 0:
-      ids[t - 1] = previous
-      targets[t - 1] = id
-    previous = id
-
-proc corruptDrafts(ids: var seq[int], blockSize: int, noise: float32, vocab: int,
-                   rng: var Rand): int =
-  ## Mimics a pass of parallel block decoding. The window is cut into blocks of
-  ## `blockSize` inputs at a random phase. A block's first input plays the last
-  ## verified token and stays clean; each later input plays a draft and is
-  ## replaced by a different token with probability r, where r ~ U(0, noise) is
-  ## drawn per block. Targets keep the true next tokens. Returns the number of
-  ## replaced inputs.
-  var start = rng.rand(blockSize - 1) - blockSize
-  while start < ids.len:
-    let rate = rng.rand(float64(noise))
-    for i in max(start + 1, 0) ..< min(start + blockSize, ids.len):
-      if rng.rand(1.0) < rate:
-        ids[i] = (ids[i] + 1 + rng.rand(vocab - 2)) mod vocab
-        inc result
-    start += blockSize
+  if result.lanWorkers < 0 or result.lanTimeout notin 1 .. 2_000_000:
+    raise newException(ValueError, "Invalid --lan-workers or --lan-timeout")
+  if result.lanWorkers > 0 and result.lanListen.len == 0:
+    raise newException(ValueError, "--lan-workers needs --lan-listen")
 
 proc validationLoss(model: NimformerModelSpectron, corpus: PackedCorpus,
                     options: PackedTrainingOptions, domain: PackedDomain, ctx: Backend): float64 =
@@ -534,6 +434,9 @@ proc huggingFaceToken(path: string): string =
 
 proc trainPacked() =
   let options = packedOptions()
+  if options.lanJoin.len > 0:
+    runLanWorker(options)
+    return
   # Hugging Face mode: the token only reaches the `hf upload` child process.
   var hfEnv: StringTableRef
   var uploader: Process
@@ -561,7 +464,8 @@ proc trainPacked() =
       pendingUpload = -1
   defer:
     while uploader != nil or pendingUpload >= 0: pollUpload(wait = true)
-  let corpus = openCorpus(options.dataset, options.context)
+  let tokenizer = loadBPE(options.dataset / "tokenizer.json")
+  let corpus = openCorpus(options.dataset, options.context, tokenizer.vocabSize)
   randomize(options.seed)
   var model: NimformerModelSpectron
   var adam: ModelAdamState
@@ -619,19 +523,7 @@ proc trainPacked() =
     adam = newModelAdamState(model)
   if not model.matchesBpe(corpus.vocab) or not model.useFinalNorm:
     raise newException(ValueError, "Incompatible Spectron training checkpoint")
-  let eosPath = if options.eosDisabled: ""
-                elif options.eosData.len > 0: options.eosData
-                elif model.hasEos: options.dataset / "eos" else: ""
-  var eosCorpus: EosCorpus
-  var eosRows = 0
-  if eosPath.len > 0:
-    eosCorpus = loadEosCorpus(eosPath, corpus)
-    if not model.hasEos: extendWithEos(model, adam)
-    eosRows = if options.eosRows > 0: options.eosRows else: max(1, options.batch div 4)
-    echo &"[eos] token_id={model.eosTokenId} clean_rows={eosRows}/{options.batch} " &
-         &"target_weight={options.eosWeight} data={eosPath}"
-  elif options.eosDisabled:
-    echo "[eos] disabled for this training stage; checkpoint vocabulary is unchanged"
+  if not model.hasEos: extendWithEos(model, adam)
   # HRM is on by default for a new model. A resumed checkpoint keeps its own core.
   let newModel = resume.len == 0
   let hrmRequested = options.hrmCycles > 0 or options.hrmLSteps > 0 or
@@ -728,6 +620,13 @@ proc trainPacked() =
   if options.targetStep == 0:
     saveProgress(start)
     return
+  let eosCorpus = corpus.discoverEos(options.context,
+    proc(id: int): string = tokenizer.decodeBPEStr(@[id]))
+  let eosRows = if options.eosRows > 0: options.eosRows else: max(1, options.batch div 4)
+  echo &"[eos] token_id={model.eosTokenId} clean_rows={eosRows}/{options.batch} " &
+       &"target_weight={options.eosWeight} source=dataset " &
+       &"code_boundaries={eosCorpus.train[packedCode].len} " &
+       &"english_boundaries={eosCorpus.train[packedEnglish].len}"
   if options.tensorCoreMode == "require":
     putEnv("BYBY_VULKAN_TENSOR_CORES", "force")
   elif options.tensorCoreMode == "off":
@@ -745,35 +644,55 @@ proc trainPacked() =
     echo &"[val] step={step} epoch={progress.tokens div tokensPerEpoch} " &
          &"code_loss={codeLoss:.4f} english_loss={englishLoss:.4f} " &
          &"ppl={exp((codeLoss + englishLoss) / 2.0):.2f}" & estimate
-    if eosRows > 0: evalEos(model, eosCorpus, options, step, ctx)
+    evalEos(model, corpus, eosCorpus.validation, options, step, ctx)
 
+  var lan: SpectronLan
+  var lanFinished = false
+  defer:
+    if lan != nil: lan.group.closeLan(lanFinished)
+  if options.lanListen.len > 0:
+    # Listen first, so workers can connect during the first evaluation.
+    lan = startSpectronLan(options)
   evaluate(start)
   discard ctx.takeTrainingGemmStats()
-  var ids = newSeq[seq[int]](options.batch)
-  var targets = newSeq[seq[int]](options.batch)
+  if lan != nil: lan.admit(model, wait = options.lanWorkers)
+  var ids, targets: seq[seq[int]]
+  var rowEos, rowReplaced: seq[int]
+  var trained: seq[bool]
   var lossSum, seconds, peakGradNorm, balanceSum = 0.0
   var routes = newSeq[int64](model.expertCount)
   var updates, clipped = 0
   var draftReplaced, draftInputs = 0
   var eosTargets = 0
+  var windowTokens = 0'i64
   if options.draftBlock > 0:
     echo &"[draft] block={options.draftBlock} noise={options.draftNoise}: per-block replacement " &
          &"rate ~ U(0, {options.draftNoise}), first input of each block kept clean"
   for step in start + 1 .. finalStep:
     if hfEnv != nil: pollUpload()
+    if lan != nil: lan.admit(model)
     let before = getMonoTime()
     var stats: SpectronTrainingStep
     var lr: float32
-    var stepReplaced = 0
-    var stepEos = 0
+    var stepEosRows = 0
     for attempt in 0 .. PackedRetryLimit:
       var rng = initRand(options.seed.int64 xor (step.int64 shl 1) xor (attempt.int64 shl 48))
-      stepReplaced = 0
-      stepEos = 0
-      for row in 0 ..< options.batch:
-        if row < eosRows:
+      # LAN workers' rows are sampled here too, in the order of one batch of all the rows.
+      let rows = if lan != nil: lan.mergedRows else: options.batch
+      stepEosRows = if options.eosRows > 0: options.eosRows * rows div options.batch
+                    else: max(1, rows div 4)
+      ids.setLen(rows)
+      targets.setLen(rows)
+      rowEos.setLen(rows)
+      rowReplaced.setLen(rows)
+      trained.setLen(rows)
+      for row in 0 ..< rows:
+        rowEos[row] = 0
+        rowReplaced[row] = 0
+        trained[row] = false
+        if row < stepEosRows:
           let domain = PackedDomain((row + step) mod 2)
-          stepEos += eosCorpus.train[domain].eosWindow(options.context, rng, ids[row], targets[row])
+          rowEos[row] = corpus.eosWindow(eosCorpus.train, domain, options.context, rng, ids[row], targets[row])
           continue
         let stream =
           if not corpus.legacy: corpus.sampleShard(corpus.training, tokensPerEpoch, rng)
@@ -781,14 +700,19 @@ proc trainPacked() =
           else: 3
         corpus.readWindow(stream, options.context, rng, ids[row], targets[row])
         if options.draftBlock > 0:
-          stepReplaced += corruptDrafts(ids[row], options.draftBlock, options.draftNoise,
-                                        corpus.vocab, rng)
+          rowReplaced[row] = corruptDrafts(ids[row], options.draftBlock, options.draftNoise,
+                                           corpus.vocab, rng)
       lr = options.learningRate(optimizer.peakLr, step) * optimizer.lrScale
       if lr <= 0:
         raise newException(ValueError, "Packed learning rate rounded to zero")
       try:
-        stats = checkedTrainStep(model, adam, ids, targets, ctx, lr, optimizer.beta2,
-                                 options.gradClip, options.requantizeEvery, options.eosWeight)
+        if lan == nil:
+          stats = checkedTrainStep(model, adam, ids, targets, ctx, lr, optimizer.beta2,
+                                   options.gradClip, options.requantizeEvery, options.eosWeight)
+          for row in trained.mitems: row = true
+        else:
+          stats = lan.trainMergedStep(model, adam, ids, targets, trained, step, attempt, ctx, lr,
+                                      optimizer.beta2, options)
         break
       except SpectronNumericalError as error:
         if attempt == PackedRetryLimit or lr * 0.5'f32 == 0:
@@ -803,10 +727,19 @@ proc trainPacked() =
         optimizer.lrScale *= 0.5'f32
         stderr.writeLine(&"[packed] Rejected step {step}: {error.msg}. Retrying with lr_scale={optimizer.lrScale:.4g}")
     seconds += float64((getMonoTime() - before).inNanoseconds) * 1e-9
-    if options.draftBlock > 0:
-      draftReplaced += stepReplaced
-      draftInputs += (options.batch - eosRows) * options.context
-    eosTargets += stepEos
+    # Rows of a LAN worker lost during the step were not trained and do not count.
+    var trainedRows = 0
+    for row in 0 ..< trained.len:
+      if not trained[row]: continue
+      inc trainedRows
+      eosTargets += rowEos[row]
+      if options.draftBlock > 0 and row >= stepEosRows:
+        draftReplaced += rowReplaced[row]
+        draftInputs += options.context
+    let stepTokens = int64(trainedRows) * int64(options.context)
+    if progress.tokens > int64.high - stepTokens:
+      raise newException(ValueError, "Packed training token count is too large")
+    windowTokens += stepTokens
     lossSum += float64(stats.loss)
     balanceSum += stats.balanceLoss
     for i, count in stats.routes:
@@ -815,12 +748,12 @@ proc trainPacked() =
     if options.gradClip > 0 and stats.gradNorm > float64(options.gradClip): inc clipped
     inc updates
     let previousEpoch = progress.tokens div tokensPerEpoch
-    progress.tokens += tokensPerStep
+    progress.tokens += stepTokens
     let epoch = progress.tokens div tokensPerEpoch
     if epoch > previousEpoch:
       echo &"[epoch] epoch={epoch} step={step} tokens_total={progress.tokens}" & estimate
     if step == start + 1 or step mod options.logEvery == 0 or step == finalStep:
-      let rate = float64(updates) * float64(tokensPerStep) / seconds
+      let rate = float64(windowTokens) / seconds
       let inEpoch = progress.tokens mod tokensPerEpoch
       echo &"[train] step={step}/{finalStep} epoch={epoch} epoch_tokens={inEpoch}/{tokensPerEpoch} " &
            &"loss={lossSum / float64(updates):.4f} " &
@@ -838,9 +771,10 @@ proc trainPacked() =
              &"({100.0 * float64(draftReplaced) / float64(draftInputs):.2f}%)"
         draftReplaced = 0
         draftInputs = 0
-      if eosRows > 0:
-        echo &"[eos] step={step} targets={eosTargets} in {updates} updates"
-        eosTargets = 0
+      echo &"[eos] step={step} targets={eosTargets} in {updates} updates"
+      if lan != nil: lan.logWindow(step)
+      eosTargets = 0
+      windowTokens = 0
       lossSum = 0.0
       seconds = 0.0
       peakGradNorm = 0.0
@@ -851,3 +785,4 @@ proc trainPacked() =
       discard ctx.takeTrainingGemmStats()
     if step mod options.saveEvery == 0 or step == finalStep:
       saveProgress(step)
+  lanFinished = true

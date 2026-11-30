@@ -244,7 +244,8 @@ prepare-spectron-eos-data: build-spectron-packer
 download-spectron-scale-data:
 	@command -v hf >/dev/null 2>&1 || { echo "hf not found: pip install -U huggingface_hub"; exit 1; }
 	hf download $(SPECTRON_DATA_REPO) --repo-type $(SPECTRON_DATA_REPO_TYPE) --revision $(SPECTRON_DATA_REVISION) \
-	  --include "$(SPECTRON_DATA_SUBDIR)/*" --local-dir "$(SPECTRON_DATA_ROOT)"
+	  --include "$(SPECTRON_DATA_SUBDIR)/*" --exclude "$(SPECTRON_DATA_SUBDIR)/eos/*" \
+	  --local-dir "$(SPECTRON_DATA_ROOT)"
 	@test -s "$(SPECTRON_DATA_ROOT)/$(SPECTRON_DATA_SUBDIR)/manifest.json"
 	@test -s "$(SPECTRON_DATA_ROOT)/$(SPECTRON_DATA_SUBDIR)/python-code-jsonl.bin" || { echo "Downloaded Spectron corpus is missing python-code-jsonl.bin"; exit 1; }
 	@test -s "$(SPECTRON_DATA_ROOT)/$(SPECTRON_DATA_SUBDIR)/python-code-jsonl.tokens" || { echo "Downloaded Spectron corpus is missing the Python JSONL token receipt"; exit 1; }
