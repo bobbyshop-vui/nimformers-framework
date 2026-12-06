@@ -74,13 +74,12 @@ lập với **29.985.344 tham số**, ngoài phần trọng số chung. Loss ph�
 định tuyến và log `expert_tokens` cho biết số token được gửi đến mỗi expert.
 
 ```sh
-make spectron-nexus training backend=metal ARGS='--dataset=test/spectron/data/scale5b --moe-experts=2 --batch=16 --seq=128 --steps=6000'
+make spectron-nexus training backend=metal ARGS='--from-scratch --checkpoint=test/spectron/models/moe/finetune.nimq --dataset=test/spectron/data/scale5b --moe-experts=2 --batch=16 --seq=128 --steps=6000'
 ```
 
-Lượt train MoE lưu vào `test/spectron/models/moe/finetune.nimq` nếu không
-truyền `--checkpoint=PATH`. Nhờ vậy checkpoint dense dùng để chat,
-`test/spectron/models/finetune.nimq`, không bị ghi đè. Hãy chọn batch lớn nhất
-mà bộ nhớ chứa được; mỗi bước lấy `batch × seq` vị trí dự đoán.
+Lệnh này tạo checkpoint riêng tại `test/spectron/models/moe/finetune.nimq`.
+Khi chạy tiếp, giữ `--checkpoint` và bỏ `--from-scratch`. Chọn batch vừa bộ
+nhớ. Mỗi bước lấy `batch × seq` vị trí dự đoán.
 
 `--steps=6000` đặt mốc dừng ở bước 6.000. Nếu resume từ bước 5.000, trainer
 chạy 1.000 bước. Trainer thoát khi checkpoint đã đạt hoặc vượt mốc.
@@ -98,7 +97,7 @@ vừa ghép.
 
 Để chuyển một checkpoint dense đã train sang MoE mà không train, tạo checkpoint
 mới từ trọng số của nó với `--steps=0`. Checkpoint MoE
-`test/spectron/models/hrm-eos/finetune.nimq` được tạo theo cách này từ trọng số
+`test/spectron/models/finetune.nimq` được tạo theo cách này từ trọng số
 dense ở bước 2900, nay giữ ở `hrm-eos/finetunedense.nimq`:
 
 ```sh
@@ -106,7 +105,7 @@ dense ở bước 2900, nay giữ ở `hrm-eos/finetunedense.nimq`:
   --init-checkpoint=test/spectron/models/hrm-eos/finetunedense.nimq \
   --init-tokenizer=test/spectron/data/scale5b/tokenizer.json \
   --moe-experts=2 --lr=3.2e-4 --steps=0 \
-  --checkpoint=test/spectron/models/hrm-eos/finetune.nimq
+  --checkpoint=test/spectron/models/finetune.nimq
 ```
 
 Feed-forward đã train của mỗi block trở thành `--moe-experts` expert, ban đầu
@@ -134,7 +133,7 @@ Tensor Core và số GEMM nhỏ chạy FP32.
 ```sh
 make shaders
 make build-spectron-trainer SPECTRON_TRAIN_BACKEND=vulkan
-./test/spectron/test_nimformer --dataset=test/spectron/data/scale5b --moe-experts=2 \
+./test/spectron/test_nimformer --checkpoint=test/spectron/models/moe/finetune.nimq --dataset=test/spectron/data/scale5b --moe-experts=2 \
   --batch=64 --seq=128 --steps=6000 --tensor-cores=require
 ```
 
@@ -150,7 +149,7 @@ trình `hf upload`.
 ```sh
 pip install -U huggingface_hub
 hf download bobbydeveloper2014/bybyai-spectron moe/finetune.nimq --local-dir test/spectron/models
-./test/spectron/test_nimformer --dataset=test/spectron/data/scale5b --moe-experts=2 \
+./test/spectron/test_nimformer --checkpoint=test/spectron/models/moe/finetune.nimq --dataset=test/spectron/data/scale5b --moe-experts=2 \
   --batch=64 --steps=6000 --tensor-cores=require --checkpoint-every=20 \
   --hf-repo=bobbydeveloper2014/bybyai-spectron --hf-path=moe/finetune.nimq
 ```
@@ -188,7 +187,7 @@ HRM bật mặc định cho model mới, kể cả model bắt đầu bằng `--
 Các cờ HRM trong lệnh này chỉ nhắc lại giá trị mặc định:
 
 ```sh
-./test/spectron/test_nimformer --dataset=test/spectron/data/scale5b --moe-experts=2 \
+./test/spectron/test_nimformer --checkpoint=test/spectron/models/moe/finetune.nimq --dataset=test/spectron/data/scale5b --moe-experts=2 \
   --batch=64 --seq=128 --steps=6000 --tensor-cores=require \
   --hrm-cycles=2 --hrm-l-steps=2 --hrm-segments=2
 ```
@@ -227,10 +226,10 @@ Nó train tiếp không có HRM và log in `[hrm] off`. Muốn thêm HRM, hãy t
 
 ### Học token dừng
 
-`make download-spectron-hrm-eos` lấy `test/spectron/models/hrm-eos/finetune.nimq`
-khi file chưa có. Đây là bản MoE upcycle từ checkpoint dense ở bước 2900, rồi
-train thêm 17.500 bước, gồm trọng số, Adam, bố cục HRM và ID EOS để train
-tiếp. [Checkpoint trên Hugging Face](https://huggingface.co/bobbydeveloper2014/bybyai-spectron/blob/main/finetune.nimq)
+Mặc định trainer dùng `test/spectron/data/scale5b` và tự resume
+`test/spectron/models/finetune.nimq` cùng trạng thái Adam đã lưu. Trainer báo
+lỗi nếu thiếu checkpoint. `make download-spectron-hrm-eos` tải checkpoint đã
+công bố vào đường dẫn đó khi cần. [Checkpoint trên Hugging Face](https://huggingface.co/bobbydeveloper2014/bybyai-spectron/blob/main/finetune.nimq)
 
 Trainer lấy mẫu EOS trực tiếp từ `--dataset`. Lúc khởi động, nó đọc một số
 đoạn trong các shard và tìm dòng trống trước phần mở đầu nhận biết được,
@@ -264,7 +263,7 @@ Trên coordinator, ở đây với 16 hàng mỗi bước:
 
 ```sh
 make spectron-nexus training backend=metal ARGS="--dataset=test/spectron/data/scale5b \
-  --checkpoint=test/spectron/models/hrm-eos/finetune.nimq --batch=16 --seq=64 \
+  --checkpoint=test/spectron/models/finetune.nimq --batch=16 --seq=64 \
   --steps=12000 --decay-steps=12000 --eval-every=200 --eval-batches=4 \
   --checkpoint-every=100 --log-every=20 --lan-listen=29517 --lan-workers=1"
 ```
@@ -491,11 +490,11 @@ cache riêng trong `test/spectron/data/sources/`.
 Chạy trên Metal từ trọng số Spectron sẵn có:
 
 ```sh
-make spectron-nexus training backend=metal ARGS='--dataset=test/spectron/data/packed --init-checkpoint=test/spectron/models/finetune.nimq --steps=6000'
+make spectron-nexus training backend=metal ARGS='--dataset=test/spectron/data/packed --checkpoint=test/spectron/models/finetune_packed.nimq --init-checkpoint=test/spectron/models/finetune.nimq --steps=6000'
 ```
 
 Lượt train mới lưu vào `test/spectron/models/finetune_packed.nimq`. Khi chạy
-tiếp từ file đó, bỏ `--init-checkpoint`. Checkpoint của chế độ packed lưu
+tiếp từ file đó, giữ `--checkpoint` và bỏ `--init-checkpoint`. Checkpoint của chế độ packed lưu
 số bước hoàn thành và trạng thái Adam. Số bước quyết định cách lấy batch và
 lịch learning rate khi resume. Dùng `--checkpoint=PATH` để chọn file khác.
 Tokenizer phải khớp với bộ dữ liệu. Trên hệ thống Vulkan chọn `backend=vulkan`.
@@ -545,7 +544,7 @@ Từ thư mục gốc repo:
 ```sh
 make download-datasets
 make build
-./test/spectron/test_nimformer
+./test/spectron/test_nimformer --raw-demo
 ```
 
 Dòng đầu tải sáu JSONL code. Nếu đã có dữ liệu thì bắt đầu từ `make build`.
@@ -555,8 +554,8 @@ runtime và worker.
 Biên dịch và chạy trainer với backend GPU:
 
 ```sh
-make spectron-nexus training backend=metal
-make spectron-nexus training backend=vulkan
+make spectron-nexus training backend=metal ARGS=--raw-demo
+make spectron-nexus training backend=vulkan ARGS=--raw-demo
 ```
 
 `backend` mặc định là Metal trên macOS và Vulkan trên các hệ thống khác.
@@ -573,7 +572,7 @@ Lệnh này compile `test/spectron/test_inferencespectron.nim` thành
 `./test_inferencespectron`, load checkpoint/tokenizer, rồi nhận prompt ở
 `>>>`. Gõ `exit` hoặc `quit` để thoát. Chat giữ lịch sử trong phiên, sinh tối
 đa `--max-tokens=128` token/lượt (với block generation phải là bội của
-`--block`). Mặc định nó nạp `test/spectron/models/hrm-eos/finetune.nimq`
+`--block`). Mặc định nó nạp `test/spectron/models/finetune.nimq`
 với `test/spectron/data/scale5b/tokenizer.json`. Câu trả lời dùng
 confidence-guided parallel block generation (`--block=16 --context=128
 --tau=0.9`), nên mỗi câu trả lời trùng với giải mã greedy và dừng ở EOS khi

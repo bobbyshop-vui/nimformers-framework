@@ -296,7 +296,7 @@ proc firstDifference*(a, b: seq[int]): int =
   if a.len != b.len: min(a.len, b.len) else: -1
 
 const
-  DefaultDecodeCheckpoint* = "test/spectron/models/hrm-eos/finetune.nimq"
+  DefaultDecodeCheckpoint* = DefaultSpectronCheckpoint
   DefaultDecodeTokenizer* = "test/spectron/data/scale5b/tokenizer.json"
   DefaultPrompts = [
     "Once upon a time, there was a little girl named Lily. She loved to play in the park " &
@@ -315,7 +315,7 @@ const
       "Suddenly, Tom saw"]
   Usage = """
 Usage: block_decode [options]
-  --checkpoint=PATH     Checkpoint (default test/spectron/models/hrm-eos/finetune.nimq)
+  --checkpoint=PATH     Checkpoint (default test/spectron/models/finetune.nimq)
   --tokenizer=PATH      BPE tokenizer (default test/spectron/data/scale5b/tokenizer.json)
   --block=16            Positions decoded in parallel per block
   --tokens=64           New tokens per prompt (a multiple of --block)

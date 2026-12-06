@@ -603,7 +603,8 @@ token tiếng Anh. Xem cách tạo corpus, khởi tạo từ trọng số đã c
 train tiếp với trạng thái Adam.
 [Hướng dẫn train Spectron với corpus đóng gói](docs/spectron-guide.vi.md#train-với-bộ-dữ-liệu-đã-đóng-gói)
 
-`make spectron-nexus training` biên dịch và chạy trainer. Chế độ demo đọc
+`make spectron-nexus training` biên dịch trainer và tự resume
+`test/spectron/models/finetune.nimq`. Chế độ `--raw-demo` đọc
 Dolly và sáu JSONL Python/Nim dưới `test/spectron/`, train hoặc nạp BPE byte-level,
 train model và lưu checkpoint/tokenizer dưới `test/spectron/models/`.
 Mỗi file code được quét, giữ tối đa 4.000 mẫu hợp lệ bằng reservoir
@@ -654,7 +655,7 @@ Xem trước lệnh bằng `make -n spectron-nexus training backend=vulkan`.
 
 `make spectron-nexus inference` biên dịch chương trình chat. Mặc định chat
 dùng confidence-guided parallel block generation với checkpoint
-`test/spectron/models/hrm-eos/finetune.nimq` và tokenizer
+`test/spectron/models/finetune.nimq` và tokenizer
 `test/spectron/data/scale5b/tokenizer.json`.
 
 ```sh

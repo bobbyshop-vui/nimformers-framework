@@ -38,10 +38,9 @@ make build
 
 `make build` builds the shared runtime and worker for FFI consumers, then runs
 `nim check` and `nim c` on `test/spectron/test_nimformer.nim`. The trainer
-executable is `test/spectron/test_nimformer`. Building does not train;
-executing the binary starts corpus loading, tokenizer loading/training, and
-model training. Use `make build-shared` when only the shared runtime and worker
-are needed.
+executable is `test/spectron/test_nimformer`. Running it resumes the packed
+checkpoint at `test/spectron/models/finetune.nimq` by default. It exits if the
+checkpoint is missing. Use `make build-shared` to build the shared runtime and worker.
 
 Build and run the trainer on a selected GPU backend:
 
@@ -125,7 +124,7 @@ make build-spectron-trainer SPECTRON_TRAIN_BACKEND=vulkan
   `test/math_spectronnexus/models/sequence_program.nimq`, plus the
   `test_nimformer` checkpoint and BPE tokenizer to `test/spectron/models/`.
 - `download-spectron-hrm-eos` is also part of `download-models`. It restores
-  the public HRM-EOS checkpoint to `test/spectron/models/hrm-eos/finetune.nimq`
+  the public HRM-EOS checkpoint to `test/spectron/models/finetune.nimq`
   when that file is missing. This target uses the Hugging Face CLI.
   [HRM-EOS checkpoint](https://huggingface.co/bobbydeveloper2014/bybyai-spectron/blob/main/finetune.nimq)
 - `download-codestral-tokenizer`: downloads only Codestral config/tokenizer

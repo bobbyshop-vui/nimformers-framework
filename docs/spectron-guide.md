@@ -80,13 +80,12 @@ weights. An auxiliary loss balances routing and `expert_tokens` reports the
 number of tokens routed to each expert.
 
 ```sh
-make spectron-nexus training backend=metal ARGS='--dataset=test/spectron/data/scale5b --moe-experts=2 --batch=16 --seq=128 --steps=6000'
+make spectron-nexus training backend=metal ARGS='--from-scratch --checkpoint=test/spectron/models/moe/finetune.nimq --dataset=test/spectron/data/scale5b --moe-experts=2 --batch=16 --seq=128 --steps=6000'
 ```
 
-MoE runs save to `test/spectron/models/moe/finetune.nimq` unless
-`--checkpoint=PATH` is given. This keeps the dense chat checkpoint
-`test/spectron/models/finetune.nimq` unchanged. Choose the largest batch that
-fits in memory; each step samples `batch × seq` prediction positions.
+This command creates a separate checkpoint at `test/spectron/models/moe/finetune.nimq`.
+To resume it, keep `--checkpoint` and omit `--from-scratch`. Choose a batch
+that fits in memory. Each step samples `batch × seq` prediction positions.
 
 `--steps=6000` sets the final optimizer step. A resume from step 5,000 runs
 1,000 updates. The trainer exits when the checkpoint is already at or above
@@ -104,7 +103,7 @@ from the same backbone and continue training to adapt routing.
 
 To turn a trained dense checkpoint into MoE without training, start a new
 checkpoint from its weights with `--steps=0`. The MoE
-`test/spectron/models/hrm-eos/finetune.nimq` was made this way from the dense
+`test/spectron/models/finetune.nimq` was made this way from the dense
 step-2900 weights, which are kept as `hrm-eos/finetunedense.nimq`:
 
 ```sh
@@ -112,7 +111,7 @@ step-2900 weights, which are kept as `hrm-eos/finetunedense.nimq`:
   --init-checkpoint=test/spectron/models/hrm-eos/finetunedense.nimq \
   --init-tokenizer=test/spectron/data/scale5b/tokenizer.json \
   --moe-experts=2 --lr=3.2e-4 --steps=0 \
-  --checkpoint=test/spectron/models/hrm-eos/finetune.nimq
+  --checkpoint=test/spectron/models/finetune.nimq
 ```
 
 Every block's trained feed-forward becomes `--moe-experts` experts that
@@ -142,7 +141,7 @@ used FP32.
 ```sh
 make shaders
 make build-spectron-trainer SPECTRON_TRAIN_BACKEND=vulkan
-./test/spectron/test_nimformer --dataset=test/spectron/data/scale5b --moe-experts=2 \
+./test/spectron/test_nimformer --checkpoint=test/spectron/models/moe/finetune.nimq --dataset=test/spectron/data/scale5b --moe-experts=2 \
   --batch=64 --seq=128 --steps=6000 --tensor-cores=require
 ```
 
@@ -158,7 +157,7 @@ token is passed only to the `hf upload` process.
 ```sh
 pip install -U huggingface_hub
 hf download bobbydeveloper2014/bybyai-spectron moe/finetune.nimq --local-dir test/spectron/models
-./test/spectron/test_nimformer --dataset=test/spectron/data/scale5b --moe-experts=2 \
+./test/spectron/test_nimformer --checkpoint=test/spectron/models/moe/finetune.nimq --dataset=test/spectron/data/scale5b --moe-experts=2 \
   --batch=64 --steps=6000 --tensor-cores=require --checkpoint-every=20 \
   --hf-repo=bobbydeveloper2014/bybyai-spectron --hf-path=moe/finetune.nimq
 ```
@@ -196,7 +195,7 @@ HRM is on by default for a new model, including one started with
 `--init-checkpoint`. The HRM flags in this command only restate the defaults:
 
 ```sh
-./test/spectron/test_nimformer --dataset=test/spectron/data/scale5b --moe-experts=2 \
+./test/spectron/test_nimformer --checkpoint=test/spectron/models/moe/finetune.nimq --dataset=test/spectron/data/scale5b --moe-experts=2 \
   --batch=64 --seq=128 --steps=6000 --tensor-cores=require \
   --hrm-cycles=2 --hrm-l-steps=2 --hrm-segments=2
 ```
@@ -237,11 +236,10 @@ and the log prints `[hrm] off`. To add HRM, start a new `--checkpoint` with
 
 ### Train an end-of-sequence token
 
-`make download-spectron-hrm-eos` restores
-`test/spectron/models/hrm-eos/finetune.nimq` when the file is missing. It is
-the MoE upcycled from the dense step-2900 checkpoint, then trained for 17,500
-steps, with the weights, Adam state, HRM layout and EOS ID for resuming
-training. [Hugging Face checkpoint](https://huggingface.co/bobbydeveloper2014/bybyai-spectron/blob/main/finetune.nimq)
+By default, packed training resumes `test/spectron/models/finetune.nimq`
+with its saved Adam state, using `test/spectron/data/scale5b`. It exits if the
+checkpoint is missing. `make download-spectron-hrm-eos` restores the published
+checkpoint to that path when needed. [Hugging Face checkpoint](https://huggingface.co/bobbydeveloper2014/bybyai-spectron/blob/main/finetune.nimq)
 
 The packed trainer gets its EOS examples from `--dataset`. At startup it
 samples the existing shards and looks for blank separators followed by
@@ -276,7 +274,7 @@ On the coordinator, here with 16 rows per step:
 
 ```sh
 make spectron-nexus training backend=metal ARGS="--dataset=test/spectron/data/scale5b \
-  --checkpoint=test/spectron/models/hrm-eos/finetune.nimq --batch=16 --seq=64 \
+  --checkpoint=test/spectron/models/finetune.nimq --batch=16 --seq=64 \
   --steps=12000 --decay-steps=12000 --eval-every=200 --eval-batches=4 \
   --checkpoint-every=100 --log-every=20 --lan-listen=29517 --lan-workers=1"
 ```
@@ -508,11 +506,11 @@ paths.
 Start on Metal from the existing Spectron weights:
 
 ```sh
-make spectron-nexus training backend=metal ARGS='--dataset=test/spectron/data/packed --init-checkpoint=test/spectron/models/finetune.nimq --steps=6000'
+make spectron-nexus training backend=metal ARGS='--dataset=test/spectron/data/packed --checkpoint=test/spectron/models/finetune_packed.nimq --init-checkpoint=test/spectron/models/finetune.nimq --steps=6000'
 ```
 
 The new run saves to `test/spectron/models/finetune_packed.nimq`. To continue
-from that file, omit `--init-checkpoint`. The packed checkpoint stores the
+from that file, keep `--checkpoint` and omit `--init-checkpoint`. The packed checkpoint stores the
 completed step and Adam moments. The step seeds the batch sampler and drives
 the learning-rate schedule across resumes. Supply `--checkpoint=PATH` for a
 separate run. The tokenizer must match the one used to encode the dataset.
@@ -566,7 +564,7 @@ From the repository root:
 ```sh
 make download-datasets
 make build
-./test/spectron/test_nimformer
+./test/spectron/test_nimformer --raw-demo
 ```
 
 The first command downloads six code JSONLs. If data already exists, start
@@ -576,8 +574,8 @@ checks/compiles the Spectron trainer; running the binary trains. Use
 Build and launch the trainer with a GPU backend:
 
 ```sh
-make spectron-nexus training backend=metal
-make spectron-nexus training backend=vulkan
+make spectron-nexus training backend=metal ARGS=--raw-demo
+make spectron-nexus training backend=vulkan ARGS=--raw-demo
 ```
 
 `backend` defaults to Metal on macOS and Vulkan elsewhere. The demo trainer
@@ -595,7 +593,7 @@ This compiles `test/spectron/test_inferencespectron.nim` into
 at `>>>`. Enter `exit` or `quit` to stop. Chat keeps session history and
 produces up to `--max-tokens=128` tokens per turn (a multiple of `--block`
 for block generation). By default it loads
-`test/spectron/models/hrm-eos/finetune.nimq` with
+`test/spectron/models/finetune.nimq` with
 `test/spectron/data/scale5b/tokenizer.json`. It answers with
 confidence-guided parallel block generation (`--block=16 --context=128
 --tau=0.9`), so each reply equals greedy decoding and ends at EOS when the

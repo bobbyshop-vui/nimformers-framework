@@ -15,12 +15,15 @@ const
   DefaultHrmLSteps = 2
   DefaultHrmSegments = 2
   DefaultDraftBlock = 16
+  DefaultPackedDataset = "test/spectron/data/scale5b"
   PackedUsage = """
-Usage: test_nimformer --dataset=DIR [options]
-  --checkpoint=PATH        Resume or save packed training (default finetune_packed.nimq,
-                           or moe/finetune.nimq with --moe-experts/--merge-experts)
+Usage: test_nimformer [options]
+  --dataset=DIR           Packed corpus (default test/spectron/data/scale5b)
+  --checkpoint=PATH       Resume and save here (default test/spectron/models/finetune.nimq)
   --resume-from=PATH      Use a packed checkpoint if the output does not exist yet
-  --init-checkpoint=PATH   Start a new run with existing Spectron weights
+  --init-checkpoint=PATH  Start a new run from existing weights, with an explicit new --checkpoint
+  --from-scratch          Start a new model, with an explicit new --checkpoint
+  --raw-demo              Run the separate raw JSONL demo (use by itself)
   --init-tokenizer=PATH    Tokenizer for the initial weights (default Spectron BPE)
   --backend=metal         Use the specified backend (default from build)
   --steps=6000            Total optimizer step limit (0 saves without training)
@@ -78,7 +81,7 @@ type
     hrmCycles, hrmLSteps, hrmLLayers, hrmSegments: int
     draftBlock, eosRows: int
     lr, gradClip, beta2, draftNoise, eosWeight: float32
-    lrSet, beta2Set, hrmOff, draftBlockSet: bool
+    lrSet, beta2Set, hrmOff, draftBlockSet, fromScratch: bool
 
   PackedOptimizer = object
     beta2, peakLr, lrScale: float32
@@ -92,7 +95,8 @@ include lan_training
 
 proc packedOptions(): PackedTrainingOptions =
   result = PackedTrainingOptions(
-    initialTokenizer: BPE_TOKENIZER_PATH, backendName: backend.backend,
+    dataset: DefaultPackedDataset, initialTokenizer: BPE_TOKENIZER_PATH,
+    backendName: backend.backend,
     targetStep: CFG_N_STEPS, batch: 16, context: CFG_SEQ_LEN, lr: PackedPeakLr,
     warmup: 150, decaySteps: 500_000, curriculumSteps: 4000, seed: 1234,
     beta2: 0.98, gradClip: 1, evalEvery: 500, evalBatches: 8,
@@ -103,13 +107,16 @@ proc packedOptions(): PackedTrainingOptions =
     if key == "help" and kind == cmdLongOption:
       echo PackedUsage
       quit(0)
-    if kind != cmdLongOption or val.len == 0:
+    if kind != cmdLongOption or (val.len == 0 and key != "from-scratch"):
       raise newException(ValueError, "Expected --name=value. See --help.")
     given.add(key)
     case key
     of "dataset": result.dataset = val
     of "checkpoint": result.checkpoint = val
     of "resume-from": result.resumeFrom = val
+    of "from-scratch":
+      if val.len > 0: raise newException(ValueError, "--from-scratch takes no value")
+      result.fromScratch = true
     of "checkpoint-hook": result.checkpointHook = val
     of "hf-repo": result.hfRepo = val
     of "hf-path": result.hfPath = val
@@ -177,10 +184,14 @@ proc packedOptions(): PackedTrainingOptions =
     if ignored.len > 0:
       echo "[lan-worker] The coordinator sets the model and the training; ignoring " & ignored.join(" ")
     return
-  if result.dataset.len == 0:
-    raise newException(ValueError, "--dataset=DIR is required for packed training")
-  if result.resumeFrom.len > 0 and result.initialWeights.len > 0:
-    raise newException(ValueError, "Choose either --resume-from or --init-checkpoint")
+  let freshRun = result.fromScratch or result.initialWeights.len > 0
+  if (freshRun and result.resumeFrom.len > 0) or
+      (result.fromScratch and result.initialWeights.len > 0):
+    raise newException(ValueError, "Choose one of --resume-from, --init-checkpoint or --from-scratch")
+  if result.checkpoint.len == 0:
+    if freshRun:
+      raise newException(ValueError, "A new run requires an explicit new --checkpoint=PATH")
+    result.checkpoint = DefaultSpectronCheckpoint
   if result.checkpointHook.len > 0:
     result.checkpointHook = absolutePath(result.checkpointHook)
     if not fileExists(result.checkpointHook):
@@ -191,10 +202,6 @@ proc packedOptions(): PackedTrainingOptions =
     result.hfTokenFile = getHomeDir() / ".env_spectron_token_huggingface"
   if result.hfRepo.len > 0 and findExe("hf").len == 0:
     raise newException(ValueError, "Hugging Face mode needs the hf CLI: pip install -U huggingface_hub")
-  if result.checkpoint.len == 0:
-    result.checkpoint = if result.experts > 0 or result.donor.len > 0:
-                          "test/spectron/models/moe/finetune.nimq"
-                        else: "test/spectron/models/finetune_packed.nimq"
   for value in [result.batch, result.context, result.decaySteps,
                 result.evalEvery, result.evalBatches, result.logEvery, result.saveEvery]:
     if value <= 0: raise newException(ValueError, "Step counts and sizes must be positive")
@@ -437,6 +444,16 @@ proc trainPacked() =
   if options.lanJoin.len > 0:
     runLanWorker(options)
     return
+  let freshRun = options.fromScratch or options.initialWeights.len > 0
+  let resume = if fileExists(options.checkpoint): options.checkpoint else: options.resumeFrom
+  if freshRun and (resume.len > 0 or dirExists(options.checkpoint) or
+                   symlinkExists(options.checkpoint)):
+    raise newException(ValueError, "A new run requires an unused checkpoint path: " & options.checkpoint)
+  if not freshRun and (resume.len == 0 or not fileExists(resume)):
+    let missing = if resume.len == 0: options.checkpoint else: resume
+    raise newException(ValueError,
+      "Resume checkpoint not found: " & missing &
+      ". Restore the default with `make download-spectron-hrm-eos` or pass an existing --checkpoint=PATH.")
   # Hugging Face mode: the token only reaches the `hf upload` child process.
   var hfEnv: StringTableRef
   var uploader: Process
@@ -485,10 +502,7 @@ proc trainPacked() =
       let status = process.waitForExit()
       if status != 0:
         raise newException(IOError, &"Checkpoint hook exited with status {status} at step {step}")
-  let resume = if fileExists(options.checkpoint): options.checkpoint else: options.resumeFrom
   if resume.len > 0:
-    if options.initialWeights.len != 0:
-      raise newException(ValueError, "--init-checkpoint requires a new --checkpoint path")
     (model, adam, optimizer, progress, start) = resumePacked(resume, corpus.tokenizerHash)
     if options.targetStep > 0 and start >= options.targetStep:
       echo &"[packed] Checkpoint step {start} already meets --steps={options.targetStep}. Training skipped."

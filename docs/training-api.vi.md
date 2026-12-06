@@ -35,7 +35,7 @@ một chuỗi demo lặp lại.
 Tokenizer và checkpoint đã train nằm dưới `test/spectron/models/`:
 
 - `test/spectron/models/spectron_bpe_tokenizer.json`.
-- `test/spectron/models/finetune.nimq`.
+- `test/spectron/models/finetune_demo.nimq`.
 
 Nếu checkpoint đã có, trainer resume từ đó. File giữ trọng số và số step
 hoàn thành; moment optimizer Adam khởi tạo lại khi resume.

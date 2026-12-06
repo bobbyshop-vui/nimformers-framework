@@ -67,7 +67,8 @@ const
   CFG_GEN_MAX_NEW_TOKENS* = 40
   CFG_GEN_TEMPERATURE* = 0'f32
   CFG_GEN_PROMPT* = "When did Virgin Australia start operating?"
-  CFG_CHECKPOINT_PATH* = "test/spectron/models/finetune.nimq"
+  CFG_CHECKPOINT_PATH* = "test/spectron/models/finetune_demo.nimq"
+  DefaultSpectronCheckpoint* = "test/spectron/models/finetune.nimq"
   CFG_CHECKPOINT_EVERY* = 5    # save a checkpoint every N training steps
 
 # ═══════════════════════════════════════════════════════════════
@@ -2503,12 +2504,11 @@ proc generate*(m: NimformerModelSpectron, promptIds: seq[int], maxNewTokens: int
     if nextId == m.eosTokenId: break
 
 # ═══════════════════════════════════════════════════════════════
-# DEMO: train on Dolly + Python code JSONL (byte-level tokenizer)
-# then generate a few tokens - runs with `make run` from the repo root.
+# Packed training CLI. Use --raw-demo to train on Dolly and code JSONLs.
 # ═══════════════════════════════════════════════════════════════
 when isMainModule:
   include packed_training
-  if paramCount() > 0:
+  if paramCount() != 1 or paramStr(1) != "--raw-demo":
     try:
       trainPacked()
     except CatchableError as error:

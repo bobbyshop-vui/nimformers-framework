@@ -29,7 +29,7 @@ The trainer reads `test/spectron/databricks-dolly-15k.jsonl` and all six code da
 The trained tokenizer and checkpoint are stored under `test/spectron/models/`:
 
 - `test/spectron/models/spectron_bpe_tokenizer.json`
-- `test/spectron/models/finetune.nimq`
+- `test/spectron/models/finetune_demo.nimq`
 
 Training resumes from the checkpoint if it exists. The checkpoint stores model weights and completed step count; Adam optimizer moments restart on resume.
 

@@ -17,12 +17,11 @@ type
 
 const
   DefaultDataset = "test/spectron/data/scale5b"
-  DefaultCheckpoint = "test/spectron/models/hrm-eos/finetune.nimq"
 
 proc optionsFromCli(): ReplayOptions =
   result = ReplayOptions(
     dataset: DefaultDataset,
-    checkpoint: DefaultCheckpoint,
+    checkpoint: DefaultSpectronCheckpoint,
     backendName: backend.backend,
     steps: 2200,
     batch: 16,
@@ -37,7 +36,7 @@ proc optionsFromCli(): ReplayOptions =
       echo """
 Usage: replay_eos_data [options]
   --dataset=DIR          Packed corpus (default test/spectron/data/scale5b)
-  --checkpoint=PATH      EOS checkpoint, read-only (default test/spectron/models/hrm-eos/finetune.nimq)
+  --checkpoint=PATH      EOS checkpoint, read-only (default test/spectron/models/finetune.nimq)
   --backend=metal        Backend (default follows -d:backend)
   --steps=2200           Replay data-step indices 1..2200 (step 0 is the baseline)
   --batch=16 --seq=64    Rows and tokens per row

@@ -17,7 +17,7 @@ const
   SEED* = 1234
   Usage = """
 Usage: test_inferencespectron [options]
-  --checkpoint=PATH  Checkpoint (default test/spectron/models/hrm-eos/finetune.nimq)
+  --checkpoint=PATH  Checkpoint (default test/spectron/models/finetune.nimq)
   --tokenizer=PATH   BPE tokenizer (default test/spectron/data/scale5b/tokenizer.json)
   --max-tokens=128   Most new tokens per reply (a multiple of --block for block generation)
   --temperature=0    0 answers with confidence-guided parallel block generation, which

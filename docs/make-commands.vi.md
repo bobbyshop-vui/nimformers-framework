@@ -37,9 +37,9 @@ make build
 
 `make build` build shared runtime và worker cho FFI, sau đó chạy `nim check`
 và `nim c` cho `test/spectron/test_nimformer.nim`. Binary trainer nằm tại
-`test/spectron/test_nimformer`. Lệnh build chưa train; chạy binary mới bắt đầu
-đọc corpus, load/train tokenizer và train model. Dùng `make build-shared` nếu
-chỉ cần shared runtime và worker.
+`test/spectron/test_nimformer`. Khi chạy, binary tự resume checkpoint mặc định
+`test/spectron/models/finetune.nimq` và báo lỗi nếu thiếu file. Dùng
+`make build-shared` nếu chỉ cần shared runtime và worker.
 
 Build và chạy trainer trên backend GPU đã chọn:
 
@@ -119,7 +119,7 @@ make build-spectron-trainer SPECTRON_TRAIN_BACKEND=vulkan
   program Math SpectronNexus vào `test/math_spectronnexus/models/sequence_program.nimq`,
   cùng checkpoint `test_nimformer` và tokenizer BPE vào `test/spectron/models/`.
 - `download-spectron-hrm-eos` cũng chạy khi dùng `download-models`. Target
-  tải checkpoint HRM-EOS vào `test/spectron/models/hrm-eos/finetune.nimq` khi
+  tải checkpoint HRM-EOS vào `test/spectron/models/finetune.nimq` khi
   file này chưa có. Target dùng Hugging Face CLI.
   [Checkpoint HRM-EOS](https://huggingface.co/bobbydeveloper2014/bybyai-spectron/blob/main/finetune.nimq)
 - `download-codestral-tokenizer`: chỉ tải config/tokenizer Codestral vào

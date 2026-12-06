@@ -617,7 +617,15 @@ Python tokens and one billion English tokens. See how to build the corpus,
 train from the published weights and resume with Adam state.
 [Spectron packed training guide](docs/spectron-guide.md#train-on-the-packed-dataset)
 
-`make spectron-nexus training` compiles and runs `test/spectron/test_nimformer.nim`. The demo trainer reads `test/spectron/databricks-dolly-15k.jsonl` and all six Python/Nim code JSONLs in `test/spectron/`, trains or loads its byte-level BPE tokenizer, trains the model, and saves the checkpoint and tokenizer under `test/spectron/models/`. It scans each code JSONL and keeps a reservoir sample of up to 4,000 valid examples per file, so it uses all six datasets without loading their combined 1.3 GB into memory. The BPE training slice samples from each source. Change the `CFG_*` constants near the top of `test/spectron/test_nimformer.nim` to adjust the datasets, sample limit, model size, step count, batch, sequence length, or learning rate.
+`make spectron-nexus training` compiles the trainer and resumes
+`test/spectron/models/finetune.nimq` by default. The `--raw-demo` mode reads
+`test/spectron/databricks-dolly-15k.jsonl` and all six Python/Nim code JSONLs in
+`test/spectron/`. It trains or loads the byte-level BPE tokenizer and saves its
+model to `test/spectron/models/finetune_demo.nimq`. It keeps a reservoir sample
+of up to 4,000 valid examples per code file so it can use all six datasets
+without loading their combined 1.3 GB into memory. The BPE training slice
+samples from each source. Change the `CFG_*` constants near the top of
+`test/spectron/test_nimformer.nim` to adjust the demo settings.
 
 
 #### Download the Python and Nim code datasets
@@ -649,7 +657,7 @@ macOS). Use `make -n spectron-nexus training backend=vulkan` to preview the comm
 
 ### Run the trained Spectron checkpoint
 
-`make spectron-nexus inference` builds the interactive chat. It defaults to confidence-guided parallel block generation with `test/spectron/models/hrm-eos/finetune.nimq` and `test/spectron/data/scale5b/tokenizer.json`.
+`make spectron-nexus inference` builds the interactive chat. It defaults to confidence-guided parallel block generation with `test/spectron/models/finetune.nimq` and `test/spectron/data/scale5b/tokenizer.json`.
 
 ```sh
 make spectron-nexus inference ARGS='--max-tokens=512'

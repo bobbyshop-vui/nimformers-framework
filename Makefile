@@ -126,6 +126,10 @@ SPECTRON_NEXUS_COMMANDS := training inference block-decode
 SPECTRON_NEXUS_COMMAND := $(word 2,$(MAKECMDGOALS))
 SPECTRON_NEXUS_NIMCACHE := nimcache/spectron-nexus-$(backend)
 SPECTRON_NEXUS_FLAGS = $(NIMFLAGS) -d:backend=$(backend)
+define SPECTRON_ARGS_NEWLINE
+
+
+endef
 ifeq ($(firstword $(MAKECMDGOALS)),spectron-nexus)
 # The command words are arguments of spectron-nexus, not targets of their own.
 $(SPECTRON_NEXUS_COMMANDS):
@@ -142,7 +146,7 @@ endif
 ifeq ($(SPECTRON_NEXUS_COMMAND),training)
 	@echo "[spectron-nexus] training on $(backend)"
 	$(NIM) c $(SPECTRON_NEXUS_FLAGS) --nimcache:$(SPECTRON_NEXUS_NIMCACHE)/training $(TEST_SRC)
-	$(RUN_PREFIX)test/spectron/$(TEST_BIN) $(ARGS)
+	$(RUN_PREFIX)test/spectron/$(TEST_BIN) $(subst $(SPECTRON_ARGS_NEWLINE), ,$(ARGS))
 else ifeq ($(SPECTRON_NEXUS_COMMAND),inference)
 	@echo "[spectron-nexus] inference on $(backend)"
 	$(NIM) c $(SPECTRON_NEXUS_FLAGS) --nimcache:$(SPECTRON_NEXUS_NIMCACHE)/inference -o:$(SPECTRON_BIN) $(SPECTRON_SRC)
@@ -176,7 +180,6 @@ download-models: download-fir-models download-spectron-hrm-eos
 	  test/mamba3/models/mamba3-siso-1.5b test/mamba3/models/runs/mamba3-siso-1.5b-gated \
 	  test/math_spectronnexus/models; \
 	curl -fL --retry 3 -C - https://huggingface.co/bobbydeveloper2014/Math-SpectronNexus/resolve/main/sequence_program.nimq -o test/math_spectronnexus/models/sequence_program.nimq; \
-	curl -fL --retry 3 -C - https://huggingface.co/bobbydeveloper2014/bybyai-spectron/resolve/main/finetune.nimq -o test/spectron/models/finetune.nimq; \
 	curl -fL --retry 3 -C - https://huggingface.co/bobbydeveloper2014/bybyai-spectron/resolve/main/spectron_bpe_tokenizer.json -o test/spectron/models/spectron_bpe_tokenizer.json; \
 	for file in model.nimq config.json tokenizer.json tokenizer_config.json; do \
 	  curl -fL --retry 3 -C - "https://huggingface.co/bobbydeveloper2014/deepseek-coder-6.7b-nimq/resolve/main/$$file" -o "test/deepseek-inference/models/$$file"; \
@@ -207,13 +210,13 @@ download-models: download-fir-models download-spectron-hrm-eos
 	echo 'test/mamba3/models/mamba3-siso-1.5b' > test/mamba3/models/runs/mamba3-siso-1.5b-gated/lora-g1.bin.hf_tokenizer_dir
 
 download-spectron-hrm-eos:
-	@command -v hf >/dev/null 2>&1 || { echo "hf not found: pip install -U huggingface_hub"; exit 1; }
-	@if [ -s "$(SPECTRON_MODELS_DIR)/hrm-eos/finetune.nimq" ]; then \
-	  echo "Using local $(SPECTRON_MODELS_DIR)/hrm-eos/finetune.nimq"; \
+	@if [ -s "$(SPECTRON_MODELS_DIR)/finetune.nimq" ]; then \
+	  echo "Using local $(SPECTRON_MODELS_DIR)/finetune.nimq"; \
 	else \
-	  hf download $(SPECTRON_DATA_REPO) finetune.nimq --local-dir "$(SPECTRON_MODELS_DIR)/hrm-eos"; \
+	  command -v hf >/dev/null 2>&1 || { echo "hf not found: pip install -U huggingface_hub"; exit 1; }; \
+	  hf download $(SPECTRON_DATA_REPO) finetune.nimq --local-dir "$(SPECTRON_MODELS_DIR)"; \
 	fi
-	@test -s "$(SPECTRON_MODELS_DIR)/hrm-eos/finetune.nimq"
+	@test -s "$(SPECTRON_MODELS_DIR)/finetune.nimq"
 
 # FIR models used by formers-cli (weights, tokenizer and model.fir in each folder).
 # Needs the Hugging Face CLI: pip install -U huggingface_hub
