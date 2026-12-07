@@ -219,7 +219,7 @@ cho Llama/DeepSeek tương thích loader. Ví dụ đầy đủ tại
 [Python API — inference Llama](python-api.vi.md#inference-llama).
 
 Với Codestral LoRA đã merge, package `formers` gọi inference native hoặc chạy
-graph FIR đã lift. [Python API của formers.n](../other/formers.n/README.md#python-api)
+graph FIR đã lift. [Python API của formers.n](https://github.com/bobbyshop-vui/formers.n/blob/main/README.md#python-api)
 Để chạy batch micro-VM hoặc batch prompt độc lập trên nhiều thiết bị,
 xem [thực thi song song trên nhiều thiết bị](distributed.vi.md).
 

@@ -62,7 +62,7 @@ This directory is the user documentation for the public Nimformer APIs. Use the 
 | `backend.nim` | [Backend API](backend-api.md), [GPU Session API](gpu-session-api.md), [CPU Backend](cpu-backend.md) |
 | `tensor_ops.nim` | [Tensor Operations API](tensor-ops-api.md) |
 | `trace.nim` | [Trace API](trace-api.md) |
-| `other/formers.n/` | [Runner and module API](../other/formers.n/README.md), [FIR format](../models/FIR.md), [Core trace lifter](fir-script-lift.md) |
+| `../formers.n/` | [Runner and module API](https://github.com/bobbyshop-vui/formers.n/blob/main/README.md), [FIR format](../models/FIR.md), [Core trace lifter](fir-script-lift.md) |
 | `nimformer.nim` | [Base Model API](base-model-api.md) |
 | `test/deepseek-inference/nim_inference.nim` | [LLaMA Inference API](llama-inference-api.md), [Tokenizer APIs](tokenizer-api.md) |
 | `test/codestral/jamba_hybrid.nim` | [Hybrid Jamba Model API](jamba-model-api.md) |

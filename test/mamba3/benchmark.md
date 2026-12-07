@@ -44,7 +44,7 @@ token on this machine, 4.8 s of wall time for the whole run.
 
 ```sh
 BYBY_METAL_JIT_ARCHIVE_SAVE=0 BYBY_METAL_JIT_LOG=0 \
-other/formers.n/formers-cli --models test/mamba3/models \
+../formers.n/formers-cli --models test/mamba3/models \
   -m test/mamba3/models/mamba3_siso_187m.nimq \
   --config test/mamba3/models/mamba3-siso-187m/config.json \
   --tokenizer test/mamba3/models/mamba3-siso-187m \
@@ -106,7 +106,7 @@ printf '%s\n%s\n%s\n/exit\n' \
   'Continue the story with a long, detailed second chapter.' \
   'Now explain the moral of the whole story in detail.' |
 BYBY_METAL_JIT_ARCHIVE_SAVE=0 BYBY_METAL_JIT_LOG=0 \
-other/formers.n/formers-cli --models test/mamba3/models \
+../formers.n/formers-cli --models test/mamba3/models \
   -m test/mamba3/models/mamba3_siso_187m.nimq \
   --config test/mamba3/models/mamba3-siso-187m/config.json \
   --tokenizer test/mamba3/models/mamba3-siso-187m \
@@ -157,7 +157,7 @@ not averages.
 P=$(printf 'The quick brown fox jumps over the lazy dog. %.0s' {1..17}); P="${P% }"
 # native
 BYBY_METAL_JIT_ARCHIVE_SAVE=0 BYBY_METAL_JIT_LOG=0 \
-other/formers.n/formers-cli --models test/mamba3/models \
+../formers.n/formers-cli --models test/mamba3/models \
   -m test/mamba3/models/mamba3_siso_187m.nimq \
   --config test/mamba3/models/mamba3-siso-187m/config.json \
   --tokenizer test/mamba3/models/mamba3-siso-187m \
@@ -165,7 +165,7 @@ other/formers.n/formers-cli --models test/mamba3/models \
   --raw -p "$P" -n 64 --temp 0 --backend metal --no-progress -v
 # lifted graph ($OUT is the directory the lifter wrote)
 BYBY_METAL_JIT_ARCHIVE_SAVE=0 BYBY_METAL_JIT_LOG=0 \
-other/formers.n/formers-cli --models test/mamba3/models/mamba3-siso-187m \
+../formers.n/formers-cli --models test/mamba3/models/mamba3-siso-187m \
   -m test/mamba3/models/mamba3_siso_187m.nimq --fir "$OUT/model.fir" \
   --raw --add-special-tokens -p "$P" -n 64 --temp 0 --backend metal --no-progress
 ```
@@ -218,7 +218,7 @@ này, cả lượt chạy mất 4.8 giây wall time.
 
 ```sh
 BYBY_METAL_JIT_ARCHIVE_SAVE=0 BYBY_METAL_JIT_LOG=0 \
-other/formers.n/formers-cli --models test/mamba3/models \
+../formers.n/formers-cli --models test/mamba3/models \
   -m test/mamba3/models/mamba3_siso_187m.nimq \
   --config test/mamba3/models/mamba3-siso-187m/config.json \
   --tokenizer test/mamba3/models/mamba3-siso-187m \
@@ -279,7 +279,7 @@ printf '%s\n%s\n%s\n/exit\n' \
   'Continue the story with a long, detailed second chapter.' \
   'Now explain the moral of the whole story in detail.' |
 BYBY_METAL_JIT_ARCHIVE_SAVE=0 BYBY_METAL_JIT_LOG=0 \
-other/formers.n/formers-cli --models test/mamba3/models \
+../formers.n/formers-cli --models test/mamba3/models \
   -m test/mamba3/models/mamba3_siso_187m.nimq \
   --config test/mamba3/models/mamba3-siso-187m/config.json \
   --tokenizer test/mamba3/models/mamba3-siso-187m \
@@ -328,7 +328,7 @@ lấy trung bình.
 P=$(printf 'The quick brown fox jumps over the lazy dog. %.0s' {1..17}); P="${P% }"
 # native
 BYBY_METAL_JIT_ARCHIVE_SAVE=0 BYBY_METAL_JIT_LOG=0 \
-other/formers.n/formers-cli --models test/mamba3/models \
+../formers.n/formers-cli --models test/mamba3/models \
   -m test/mamba3/models/mamba3_siso_187m.nimq \
   --config test/mamba3/models/mamba3-siso-187m/config.json \
   --tokenizer test/mamba3/models/mamba3-siso-187m \
@@ -336,7 +336,7 @@ other/formers.n/formers-cli --models test/mamba3/models \
   --raw -p "$P" -n 64 --temp 0 --backend metal --no-progress -v
 # graph đã lift ($OUT là thư mục lifter đã ghi)
 BYBY_METAL_JIT_ARCHIVE_SAVE=0 BYBY_METAL_JIT_LOG=0 \
-other/formers.n/formers-cli --models test/mamba3/models/mamba3-siso-187m \
+../formers.n/formers-cli --models test/mamba3/models/mamba3-siso-187m \
   -m test/mamba3/models/mamba3_siso_187m.nimq --fir "$OUT/model.fir" \
   --raw --add-special-tokens -p "$P" -n 64 --temp 0 --backend metal --no-progress
 ```

@@ -31,9 +31,9 @@ trọng số `q4r` hoặc `q4r<G>` và binding slot `outN` cho kernel raw.
 ```sh
 make formers-cli
 # kiểm tra file .fir mà không load weights: resolve mọi tên, build mọi micro program
-other/formers.n/formers-cli --fir-check models/mamba3-1.5b/model.fir
+../formers.n/formers-cli --fir-check models/mamba3-1.5b/model.fir
 # chạy Mamba-3 1.5B với micro-kernel do file FIR chọn
-other/formers.n/formers-cli --models test/mamba3/models \
+../formers.n/formers-cli --models test/mamba3/models \
   -m test/mamba3/models/mamba3_siso_1.5b.nimq \
   --config test/mamba3/models/mamba3-siso-1.5b/config.json \
   --tokenizer test/mamba3/models/mamba3-siso-1.5b \
@@ -57,7 +57,7 @@ prompt để đối chiếu dòng `[codestral-tokens]` với native. Xem
 ## Test
 
 ```sh
-make -C other/formers.n fir-test    # hoặc: make formers-fir-test
+make -C ../formers.n NIMFORMERS_DIR=$PWD fir-test    # hoặc: make formers-fir-test
 ```
 
 Test parse file 1.5B, build mọi micro program với kích thước 1.5B, chạy kernel
@@ -83,11 +83,11 @@ và lm_head dùng chung `wte`. Kích thước và epsilon lấy từ `config.jso
 
 ```sh
 make formers-cli
-other/formers.n/formers-cli --fir-check models/gpt2-125m/model.fir
-other/formers.n/formers-cli --models models/gpt2-125m \
+../formers.n/formers-cli --fir-check models/gpt2-125m/model.fir
+../formers.n/formers-cli --models models/gpt2-125m \
   --fir models/gpt2-125m/model.fir --raw -p "Hello, my name is" -n 32 --temp 0 --backend cpu
 # GPU check (outside the sandbox)
-other/formers.n/formers-cli --models models/gpt2-125m \
+../formers.n/formers-cli --models models/gpt2-125m \
   --fir models/gpt2-125m/model.fir --raw -p "Hello, my name is" -n 32 --temp 0 --backend metal
 ```
 
@@ -156,8 +156,8 @@ so với công thức float độc lập (sai số `1e-4`). Kiểm tra model th�
 hoàn toàn offline:
 
 ```sh
-python3 models/gpt2-125m/check_hf.py --backend cpu
-python3 models/gpt2-125m/check_hf.py --backend metal
+python3 ../formers.n/tests/gpt2-125m/check_hf.py --backend cpu
+python3 ../formers.n/tests/gpt2-125m/check_hf.py --backend metal
 ```
 
 Decode trên Intel Iris Plus 640 ở chế độ chat (xem [benchmark](../models/gpt2-125m/benchmark.md)):

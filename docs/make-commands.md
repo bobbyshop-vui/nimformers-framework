@@ -266,13 +266,13 @@ make formers-fir-test
 make formers-smoke
 ```
 
-`formers-cli` (alias `build-formers`) builds `other/formers.n/formers-cli` with
-BybyLang and `other/formers.n/firlift/firlift` with Nim. `make firlift` rebuilds
+`formers-cli` (alias `build-formers`) builds `../formers.n/formers-cli` with
+BybyLang and `../formers.n/firlift/firlift` with Nim. `make firlift` rebuilds
 the lifter alone. `formers` builds, then starts a
 chat with `--models $(FORMERS_MODELS)` (default `test/codestral/models`); a non-empty
 `ARGS` replaces every argument. `formers-test` checks the architecture detection without
 loading weights; `formers-fir-test` runs the FIR parser/registry and Mamba-3 kernel checks on the CPU; `formers-smoke` runs a tiny random Llama on the GPU. `formers-clean`
-removes the formers.n build. See the [formers.n runner guide](../other/formers.n/README.md)
+removes the formers.n build. See the [formers.n runner guide](https://github.com/bobbyshop-vui/formers.n/blob/main/README.md)
 and [Codestral FIR lift on Vulkan](fir-script-lift.md#codestral-on-vulkan) for
 usage and flags.
 

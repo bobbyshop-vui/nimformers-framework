@@ -67,7 +67,7 @@ stop IDs.
 | Area | What exists | Verified |
 | --- | --- | --- |
 | Recorder | `vendor/bybylang/probe.nim`: `fprobe 2`, one canonical `op` per launch (`tag`, named ports, attrs, `impl=session:…`/`micro:<hash>`/`ext:…`), `disp` per micro launch, CPU/Metal/Vulkan byte extents, backend names, weight names from load sites, safe output path | GPT-2 and TinyLlama traces; recorder off by default |
-| Graph lifter | `other/formers.n/firlift/`: bytecode disassembler, port-relative addresses, repeat folding, weight templates, config symbols, report | GPT-2 125M round trip: 30 buffers, 19 nodes (12 micro, 7 ext), 4 kernels, 123 instructions; 24 greedy tokens equal the hand-written file |
+| Graph lifter | `../formers.n/firlift/`: bytecode disassembler, port-relative addresses, repeat folding, weight templates, config symbols, report | GPT-2 125M round trip: 30 buffers, 19 nodes (12 micro, 7 ext), 4 kernels, 123 instructions; 24 greedy tokens equal the hand-written file |
 | Core lifter | decoder trace mode: embedding upload, RMSNorm, q/k/v/o, fused RoPE+KV+GQA attention, residual/add, SwiGLU fusion, final norm, head | TinyLlama: 16 nodes (7 micro, 9 ext), 4 kernels, 445 instructions; 24 tokens equal the Python reference export |
 | Micro-kernel library | `firlift/kernel_library.nim`: parallel 256-lane RMSNorm, add, silu_mul, attention (fused), add_rmsnorm; tags and roles | `firlift/test_library` runs the bodies on the production CPU VM against scalar references (1e-4) |
 | Builder API | `firlift/builder.nim`: `BuilderConfig`, `BLinear`, `BRmsNorm`, `newBuilderModel`, `forwardStep`, `beginBuilderTrace`, `traceModel` | `firlift/builder_test` records, lifts and passes `--fir-check` |
@@ -75,7 +75,7 @@ stop IDs.
 | Runner | `layout script`, `script_abi 1`, features, BF16/F16 loading, kernel tags, `fir.linear_t` q4t, unchanged classic path | `make build test fir-test`, all `models/*/model.fir`, 102 Python tests |
 | Session lifter | `firlift/sessionlift.nim` + `kernel_gen.nim`: in raw replay the four elementwise/norm ops present in a decode unit (`sessionRmsnormEnc`, `sessionVecOp`, `sessionActivation`, `sessionCopyInto`) are emitted as exact session-replay nodes that call the backend API on staging buffers; every other `session*` op becomes a generated micro-kernel (rmsnorm, layernorm, matmul NT/NN/Q4/FP4-KM, RoPE from position, KV scatter, attention decode/GQA/fused/flash/backward, SSD, small ops); host embedding, RoPE tables and the host final norm are recognised | 74 CPU-VM kernel tests, `test_session_gpu` on Metal (all kernels match the real ops), `firlift --coverage` on the recorded op trace, TinyLlama (Q4 group 128) lifts to 443 nodes / 15 kernels and generates on Metal |
 | Runner dtypes | `f32a`, `q4b`/`q4b<G>`, `fp4km` arena matrices; `ushr`, `uloadu8`, `uloadu32` (script layout only) | `make fir-test`, `make test`, `--fir-check models/*` |
-| Python reference | `other/formers.n/python/formers/fir/` (unchanged); GPT-2/TinyLlama exports | 102 tests; used only as the independent reference |
+| Python reference | `../formers.n/python/formers/fir/` (unchanged); GPT-2/TinyLlama exports | 102 tests; used only as the independent reference |
 
 The TinyLlama f32 graph, its q4t variant and the GPT-2 graph all pass
 `formers-cli --fir-check`. The f32 TinyLlama graph produces the same 24 tokens
@@ -94,7 +94,7 @@ than a lifter disagreement.
 | Session-op coverage | MoE, conv/pool, sort/top-k and vision/audio semantic calls are not in the library/session-op rules; raw bytecode bypasses that library, within the limits above |
 | Ext staging | `fir.linear`/`fir.linear_t` still copy the arena input into a scratch handle; an input-offset session API would remove two copies per linear |
 | Numeric q4 | q4t is group 32 from the load-time F32/BF16 conversion; matching the native `.nimq` q4 (group 128) requires a verified export path |
-| Native core | the old `other/formers.n/native/` port was removed; its corpus and documents are gone. The reusable ideas (fgir, report, VM) were not retained |
+| Native core | the old `../formers.n/native/` port was removed; its corpus and documents are gone. The reusable ideas (fgir, report, VM) were not retained |
 | Python front-end gaps | scatter, dynamic shapes, sort/top-k, runtime integer arithmetic, RNG; see `docs/fir-script-coverage.md` |
 
 ## Rules
@@ -116,30 +116,30 @@ than a lifter disagreement.
 ## How to run
 
 ```sh
-make -C other/formers.n build
-make -C other/formers.n test
-make -C other/formers.n fir-test
-other/formers.n/formers-cli --fir-check models/*/model.fir
-cd other/formers.n/python && python3 -B -m unittest
+make -C ../formers.n NIMFORMERS_DIR=$PWD build
+make -C ../formers.n NIMFORMERS_DIR=$PWD test
+make -C ../formers.n NIMFORMERS_DIR=$PWD fir-test
+../formers.n/formers-cli --fir-check models/*/model.fir
+cd ../formers.n/python && python3 -B -m unittest
 
 # recorder -> lifter -> runner (GPT-2)
 BYBY_FIR_PROBE=/tmp/gpt2.fprobe BYBY_FIR_PROBE_STEPS=decode:2 \
-  other/formers.n/formers-cli --models models/gpt2-125m -p "The capital of France is" \
+  ../formers.n/formers-cli --models models/gpt2-125m -p "The capital of France is" \
   -n 3 --temp 0 --no-progress --backend cpu
-other/formers.n/firlift/firlift --trace /tmp/gpt2.fprobe \
+../formers.n/firlift/firlift --trace /tmp/gpt2.fprobe \
   --config models/gpt2-125m/config.json --out /tmp/gpt2-lifted --report
-other/formers.n/formers-cli --models models/gpt2-125m --fir /tmp/gpt2-lifted/model.fir \
+../formers.n/formers-cli --models models/gpt2-125m --fir /tmp/gpt2-lifted/model.fir \
   -p "The capital of France is" -n 24 --temp 0 --no-progress --backend cpu
 
 # TinyLlama core trace (native runtime)
 BYBY_FIR_PROBE=/tmp/tl.fprobe BYBY_FIR_PROBE_STEPS=decode:1 \
   ./nim_inference models/tinyllama models/tinyllama/model.nimq metal "Hi" 2 0 1.0
-other/formers.n/firlift/firlift --trace /tmp/tl.fprobe \
+../formers.n/firlift/firlift --trace /tmp/tl.fprobe \
   --config models/tinyllama/config.json --out /tmp/tl --report [--q4]
-other/formers.n/formers-cli --models models/tinyllama -m models/tinyllama/model.safetensors \
+../formers.n/formers-cli --models models/tinyllama -m models/tinyllama/model.safetensors \
   --fir /tmp/tl/model.fir -p "The capital of France is" -n 24 --temp 0 --backend metal
 
-make -C other/formers.n fir-lift-test
+make -C ../formers.n NIMFORMERS_DIR=$PWD fir-lift-test
 ```
 
 ## Suggested commits
@@ -147,7 +147,7 @@ make -C other/formers.n fir-lift-test
 1. Recorder and runner extensions (`vendor/bybylang/probe.nim`,
    `gpubackend.nim`, `cpu_backend.nim`, `jit_vm.nim`, `fir_graph*.bybylang`,
    `fir_parse.bybylang`, tests).
-2. Lifter, library and builder (`other/formers.n/firlift/`, Makefile target).
+2. Lifter, library and builder (`../formers.n/firlift/`, Makefile target).
 3. Weight names and `q4t` (`nimformer.nim`, `nim_inference.nim`, docs).
 4. Docs.
 

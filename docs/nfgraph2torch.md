@@ -18,7 +18,7 @@ python -m nfgraph2torch package.module:make_model --coverage
 ```
 
 `make_model` returns `(torch_module, example_inputs)`. `nfgraph2torch` finds the `formers` package in
-`other/formers.n/python`; set `NFGRAPH2TORCH_FORMERS` to use another location.
+`../formers.n/python`; set `NFGRAPH2TORCH_FORMERS` to use another location.
 
 ## API
 

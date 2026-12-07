@@ -1,5 +1,5 @@
 # Nim package facade and dynamic C ABI bindings.
-version       = "2.0.0"
+version       = "2.1.0"
 author        = "Nimformers contributors"
 description   = "Nim inference, tensor kernels, and BybyLang runtime"
 license       = "MIT"
@@ -37,6 +37,56 @@ installFiles = @[
   "vendor/bybylang/mapped_file.nim", "vendor/bybylang/micro_kernel.nim",
   "vendor/bybylang/probe.nim", "vendor/bybylang/probe_data.nim",
   "vendor/bybylang/probe_weights.nim",
+  # Modules that downstream packages (formers.n) import by name. They are
+  # found through the package root plus its test/codestral, test/mamba3,
+  # test/deepseek-inference, test/spectron, kernelfortest and vendor/bybylang
+  # directories, which the consumer adds with --path.
+  "gpu_layers.nim", "test/codestral/hf_tokenizer.nim",
+  "test/codestral/hybrid_block_kernel.nim", "test/codestral/infer_lora.nim",
+  "test/codestral/inplace_lora_merge.nim", "test/codestral/jamba_hybrid.nim",
+  "test/codestral/linear_plus_infer.nim",
+  "test/codestral/load_codestral_into_jamba.nim", "test/codestral/lora.nim",
+  "test/codestral/mamba2_fused_step.nim", "test/codestral/mamba2_real.nim",
+  "test/codestral/merge_gpu.nim", "test/codestral/od_core.nim",
+  "test/codestral/onedispatch.nim", "test/codestral/prefill_gpu.nim",
+  "test/codestral/prefill_inference_kernels.nim",
+  "test/codestral/pytorch_bin_loader.nim",
+  "test/codestral/quantize_lora_bin_4bit.nim", "test/codestral/rawbin.nim",
+  "test/codestral/sharded_hf_loader.nim", "test/mamba3/infer_lora.nim",
+  "test/mamba3/m3_block_kernel.nim", "test/mamba3/m3_config.nim",
+  "test/mamba3/m3_diagnostics.nim", "test/mamba3/m3_formers_infer.nim",
+  "test/mamba3/m3_gpu_runtime.nim", "test/mamba3/m3_hybrid.nim",
+  "test/mamba3/m3_inference_kernels.nim",
+  "test/mamba3/m3_inplace_lora_merge.nim", "test/mamba3/m3_loader.nim",
+  "test/mamba3/m3_lora.nim", "test/mamba3/m3_merge_gpu.nim",
+  "test/mamba3/m3_onedispatch.nim", "test/mamba3/m3_tokenizer.nim",
+  "test/mamba3/m3_training_kernels.nim", "test/mamba3/mamba3_real.nim",
+  "test/spectron/eos_training.nim", "test/spectron/lan_training.nim",
+  "test/spectron/packed_corpus.nim", "test/spectron/packed_training.nim",
+  "test/spectron/spectron_inference.nim", "test/spectron/spectron_moe.nim",
+  "test/spectron/test_nimformer.nim",
+  "vendor/bybylang/backends/cpu/cpu_backend.nim",
+  "vendor/bybylang/backends/cpu/cpu_jit.nim",
+  "vendor/bybylang/backends/metal/metal_backend.nim",
+  "vendor/bybylang/backends/vulkan/q4_autotune.nim",
+  "vendor/bybylang/backends/vulkan/vulkan_caps.nim",
+  "vendor/bybylang/backends/vulkan/vulkan_driver.nim",
+  "vendor/bybylang/distributed_lan.nim",
+  "vendor/bybylang/micro_kernel/jit_vm.nim",
+  "vendor/bybylang/micro_kernel/session_vm.nim",
+  "vendor/bybylang/micro_kernel/session_vm_dispatch.nim",
+  "vendor/bybylang/micro_kernel/slot_layout.nim",
+  "vendor/bybylang/micro_kernel/tile_gemm.nim", "vm_interp.nim",
+  # Objective-C shims and headers that those modules compile or embed.
+  "test/codestral/inplace_weight_io.m", "test/codestral/merge_gpu_common.h",
+  "test/codestral/merge_gpu_metal.m", "test/mamba3/m3_inplace_weight_io.m",
+  "test/mamba3/m3_merge_gpu_metal.m", "test/mamba3/merge_gpu_common.h",
+  # Small model definitions used as FIR fixtures by formers.n tests.
+  "models/gpt2-125m/model.fir", "models/gpt2-125m/config.json",
+  "models/mamba3-1.5b/model.fir", "models/mamba3-1.5b/config.json",
+  "models/forge-500m-chat-fir/model.fir",
+  "models/forge-500m-chat-fir/config.json", "models/huihui-moe-fir/model.fir",
+  "models/huihui-moe-fir/config.json", "models/FIR.md",
 ]
 installDirs = @[
   "vendor/bybylang/backends", "vendor/bybylang/micro_kernel"

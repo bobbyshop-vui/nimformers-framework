@@ -5,7 +5,7 @@
 and MLP kernels. Quantized projections and embedding lookup resolve through
 callable backend registry entries. No weights are included.
 
-Run `make -C other/formers.n fir-test` for CPU reference checks and the
+Run `make -C ../formers.n NIMFORMERS_DIR=$PWD fir-test` for CPU reference checks and the
 weight-free `--fir-check` command. See [FIR.md](../FIR.md) for memory bindings,
 registry extension, and the `firMicroKernel` / JIT integration hook. A runtime
 caller still supplies weights, per-layer bindings, scheduling, and GPU dispatch.

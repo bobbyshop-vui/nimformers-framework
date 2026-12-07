@@ -191,11 +191,11 @@ interrupted run leaves the previous complete snapshot. Programs that were not re
 BYBY_FIR_PROBE=run.fprobe BYBY_FIR_PROBE_STEPS=decode:2 BYBY_FIR_PROBE_DATA=1 \
     python examples/python/forge_vm.py models/forge-500m-chat --tokens 1,100,200 --new 0
 # 2. lift
-other/formers.n/firlift/firlift --trace run.fprobe --config model_config.json \
+../formers.n/firlift/firlift --trace run.fprobe --config model_config.json \
     --out models/forge-500m-chat-fir --report
 # 3. check without weights, then run
-other/formers.n/formers-cli --fir-check models/forge-500m-chat-fir/model.fir
-other/formers.n/formers-cli --models models/forge-500m-chat-fir -m model.safetensors \
+../formers.n/formers-cli --fir-check models/forge-500m-chat-fir/model.fir
+../formers.n/formers-cli --models models/forge-500m-chat-fir -m model.safetensors \
     --prompt-ids 1,100,200 -n 8 --temp 0
 ```
 

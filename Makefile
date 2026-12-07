@@ -169,7 +169,6 @@ else
 	$(RM_F) $(CLEAN_BINS) $(addsuffix .exe,$(CLEAN_BINS))
 	$(RM_RF) nimcache
 	$(RM_F) model_*.nimq
-	$(RM_RF) other/formers.n/build $(FORMERS_CLI)
 endif
 
 # Download public Hugging Face assets into the paths used by inference/training.
@@ -531,26 +530,30 @@ else
 	$(RUN_PREFIX)$(NIM_INFER_BIN) $(ARGS)
 endif
 
-# ── formers.n (other/formers.n): llama.cpp-style framework written in BybyLang;
-# detects Llama / Mamba-2 / Mamba-2 + LoRA/Linear++ -> formers-cli ──
-#   make formers-cli                      build formers-cli and firlift
-#   make firlift                          build only other/formers.n/firlift/firlift
+# ── formers.n: the llama.cpp-style CLI and FIR lifter live in their own repository
+# (https://github.com/bobbyshop-vui/formers.n) and import this framework as an
+# installed Nimble package. These targets only forward to a sibling checkout and
+# point it at THIS checkout instead of the installed package ──
+#   make formers-cli                      build formers-cli and firlift in $(FORMERS_N_DIR)
+#   make firlift                          build only the lifter
 #   make formers                          build, then chat with FORMERS_MODELS
 #   make formers FORMERS_MODELS=test/deepseek-inference/models
 #   make formers ARGS='--models test/codestral/models -p "..." -n 128'
-FORMERS_CLI    := other/formers.n/formers-cli
+FORMERS_N_DIR  ?= $(abspath $(CURDIR)/../formers.n)
+FORMERS_N_MAKE  = $(MAKE) -C $(FORMERS_N_DIR) NIMFORMERS_DIR=$(CURDIR) FORMERS_MODELS_ROOT=$(CURDIR)
+FORMERS_CLI    := $(FORMERS_N_DIR)/formers-cli
 FORMERS_MODELS ?= test/codestral/models
 
 build-formers:
-	$(MAKE) -C other/formers.n build
+	$(FORMERS_N_MAKE) build
 
 build-formers-arm64:
-	$(MAKE) -C other/formers.n build-arm64
+	$(FORMERS_N_MAKE) build-arm64
 
 formers-cli: build-formers
 
 firlift:
-	$(MAKE) -C other/formers.n firlift
+	$(FORMERS_N_MAKE) firlift
 
 formers: build-formers
 ifeq ($(strip $(ARGS)),)
@@ -579,16 +582,16 @@ q4-gemm-test:
 	nimcache/test-q4gemm/test_q4_gemm $(ARGS)
 
 formers-test:
-	$(MAKE) -C other/formers.n test
+	$(FORMERS_N_MAKE) test
 
 formers-fir-test:
-	$(MAKE) -C other/formers.n fir-test
+	$(FORMERS_N_MAKE) fir-test
 
 formers-smoke:
-	$(MAKE) -C other/formers.n smoke
+	$(FORMERS_N_MAKE) smoke
 
 formers-clean:
-	$(MAKE) -C other/formers.n clean
+	$(FORMERS_N_MAKE) clean
 
 # ── mamba-pipeline: runs the whole finetunemamba.sh (existing env variables
 # set SKIP_TO_FINETUNE automatically when an adaptive checkpoint exists - see the script) ──

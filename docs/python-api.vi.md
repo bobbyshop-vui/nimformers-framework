@@ -15,7 +15,7 @@ GPU; xem [Backend CPU](cpu-backend.vi.md).
 `nimformers` chạy kernel, thao tác checkpoint và tokenizer, chạy micro-kernel
 và sinh văn bản Llama trong tiến trình Python. Package `formers` gọi
 `formers-cli` để chạy các họ model được hỗ trợ và graph FIR.
-[Python API của formers.n](../other/formers.n/README.md#python-api)
+[Python API của formers.n](https://github.com/bobbyshop-vui/formers.n/blob/main/README.md#python-api)
 
 [`nimformers.distributed`](distributed.vi.md) gọi bộ điều phối thiết bị native
 của BybyLang để chạy batch micro-VM và batch model độc lập.

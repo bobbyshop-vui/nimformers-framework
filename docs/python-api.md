@@ -16,7 +16,7 @@ AVX-512/NEON) that needs no GPU; see [CPU Backend](cpu-backend.md).
 `nimformers` exposes in-process kernels, checkpoints, tokenizers, micro-kernels,
 and Llama generation. The separate `formers` Python package drives
 `formers-cli` for its supported model families and FIR graphs.
-[formers.n Python API](../other/formers.n/README.md#python-api)
+[formers.n Python API](https://github.com/bobbyshop-vui/formers.n/blob/main/README.md#python-api)
 
 [`nimformers.distributed`](distributed.md) binds BybyLang's native
 device scheduler for independent micro-VM and model batches.

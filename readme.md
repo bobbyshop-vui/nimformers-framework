@@ -2,11 +2,11 @@
 
 [English](readme.md) | [Tiếng Việt](readme.vi.md)
 
-> **formers.n** (`other/formers.n/`) is the ready-to-use runner of this framework: one
+> **formers.n** (`../formers.n/`) is the ready-to-use runner of this framework: one
 > llama.cpp-style `formers-cli` that detects the model in a folder and runs DeepSeek/Llama,
 > Codestral (Mamba-2, LoRA) or Mamba-3 SISO 187M/1.5B. Build it with `make formers-cli`;
 > usage is in [Run with formers.n](#run-deepseek-or-codestral-with-formersn-formers-cli) and
-> [`other/formers.n/README.md`](other/formers.n/README.md). New: **FIR**, a model-side IR
+> [`../formers.n/README.md`](https://github.com/bobbyshop-vui/formers.n/blob/main/README.md). New: **FIR**, a model-side IR
 > (`--fir`) that lets a model name its own micro-kernels; see [FIR](docs/fir.md).
 
 **Benchmarks** (prefill/decode tok/s on Tesla T4 and Intel Iris Plus 640):
@@ -218,7 +218,7 @@ tokenizer and adapter explicitly because `models/` contains both variants:
 make build-formers
 
 # 187M: 11 R + G
-BYBY_METAL_JIT_LOG=0 BYBY_ONE_DISPATCH=0 other/formers.n/formers-cli \
+BYBY_METAL_JIT_LOG=0 BYBY_ONE_DISPATCH=0 ../formers.n/formers-cli \
   --models test/mamba3/models \
   -m test/mamba3/models/mamba3_siso_187m.nimq \
   --config test/mamba3/models/mamba3-siso-187m/config.json \
@@ -228,7 +228,7 @@ BYBY_METAL_JIT_LOG=0 BYBY_ONE_DISPATCH=0 other/formers.n/formers-cli \
   -n 64 --temp 0.7 --backend metal
 
 # 1.5B: 23 R + G
-BYBY_METAL_JIT_LOG=0 BYBY_ONE_DISPATCH=0 other/formers.n/formers-cli \
+BYBY_METAL_JIT_LOG=0 BYBY_ONE_DISPATCH=0 ../formers.n/formers-cli \
   --models test/mamba3/models \
   -m test/mamba3/models/mamba3_siso_1.5b.nimq \
   --config test/mamba3/models/mamba3-siso-1.5b/config.json \
@@ -445,7 +445,7 @@ Diagnostics (slower, not fast paths):
 
 ### Run DeepSeek or Codestral with formers.n (`formers-cli`)
 
-formers.n (`other/formers.n/`) is a llama.cpp-style command-line runner written in
+formers.n (`../formers.n/`) is a llama.cpp-style command-line runner written in
 BybyLang on top of the nimformers blocks. Point it at a model directory: it detects the
 architecture from `config.json` and the `.nimq` header, then runs the matching path with
 one binary and one set of flags:
@@ -464,9 +464,9 @@ make formers-cli
 ```
 
 This builds the BybyLang compiler in `vendor/bybylang` when needed, compiles
-`other/formers.n/src/formers_cli.bybylang` ahead of time to Nim and writes
-`other/formers.n/formers-cli` and compiles the Nim lifter to
-`other/formers.n/firlift/firlift`. `make build-formers` is the same target.
+`../formers.n/src/formers_cli.bybylang` ahead of time to Nim and writes
+`../formers.n/formers-cli` and compiles the Nim lifter to
+`../formers.n/firlift/firlift`. `make build-formers` is the same target.
 `make firlift` rebuilds the lifter alone. The runner uses the framework's
 Metal and Vulkan backends.
 
@@ -476,14 +476,14 @@ Download the models first (`make download-models`), then from the repository roo
 
 ```sh
 # Codestral + QLoRA, multi-turn chat
-other/formers.n/formers-cli --models test/codestral/models -cnv -n 256
+../formers.n/formers-cli --models test/codestral/models -cnv -n 256
 
 # DeepSeek Coder, one prompt
-other/formers.n/formers-cli --models test/deepseek-inference/models \
+../formers.n/formers-cli --models test/deepseek-inference/models \
   -p "Write a Python function for Fibonacci." -n 128
 
 # Only print what was detected, without loading the weights
-other/formers.n/formers-cli --models test/codestral/models --detect-only
+../formers.n/formers-cli --models test/codestral/models --detect-only
 ```
 
 The same through make (`make formers` builds first):
@@ -590,15 +590,15 @@ and suggests rerunning with `--verbose`.
 
 | Target | What it does |
 | --- | --- |
-| `make formers-cli` / `make build-formers` | build `other/formers.n/formers-cli` and `other/formers.n/firlift/firlift` |
-| `make firlift` | build `other/formers.n/firlift/firlift` |
+| `make formers-cli` / `make build-formers` | build `../formers.n/formers-cli` and `../formers.n/firlift/firlift` |
+| `make firlift` | build `../formers.n/firlift/firlift` |
 | `make formers` | build, then chat with `FORMERS_MODELS` (default `test/codestral/models`); `ARGS='...'` replaces every argument |
 | `make formers-test` | architecture-detection test, no model load and no GPU |
 | `make formers-smoke` | builds a tiny random Llama and runs it end to end on the GPU |
 | `make formers-clean` | removes the formers.n build and binary (`make clean` does too) |
 
 More detail (source layout, the detection rules, what is not done yet):
-[`other/formers.n/README.md`](other/formers.n/README.md).
+[`../formers.n/README.md`](https://github.com/bobbyshop-vui/formers.n/blob/main/README.md).
 
 
 ### Train Spectron with `test/spectron/test_nimformer.nim`

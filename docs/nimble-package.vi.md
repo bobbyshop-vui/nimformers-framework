@@ -138,3 +138,22 @@ BybyLang, cùng shared library và worker được build cho hệ điều hành 
 Source GPU kernel và shader đã compile là dependency runtime nên được đóng gói.
 Checkpoint, tokenizer, model tải về, build cache và artifact benchmark đều bị
 loại trừ.
+
+## Cài formers.n lên trên gói này
+
+`formers-cli` và FIR lifter nằm trong repo riêng
+[formers.n](https://github.com/bobbyshop-vui/formers.n). Gói Nimble của nó phụ
+thuộc gói này nên một lệnh cài cả hai: Nimble cài `nimformers` trước (chạy hook
+ở trên), rồi build `formers-cli` và `firlift` trên gói đã cài và liên kết vào
+`~/.nimble/bin`.
+
+```sh
+nimble install https://github.com/bobbyshop-vui/formers.n@#head
+formers-cli --models <dir> --detect-only
+```
+
+Mã formers.n import framework như một ứng dụng Nimble bình thường
+(`import nim "session_vm"`, `import nim "vendor/bybylang/probe_weights"`, ...),
+nên gói cài kèm các module và FIR nhỏ (`models/*/model.fir`) mà nó cần. Từ bản
+checkout framework, `make formers-cli` chuyển sang checkout `../formers.n` cạnh
+bên và trỏ nó vào checkout này.

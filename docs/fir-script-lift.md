@@ -1,7 +1,7 @@
 # FIR from a core trace
 
 The recorder (`vendor/bybylang/probe.nim`) and the Nim lifter
-(`other/formers.n/firlift/`) rebuild a runnable `model.fir` from one recorded
+(`../formers.n/firlift/`) rebuild a runnable `model.fir` from one recorded
 decode step. No Python is on the trace path.
 
 > Recording a trace from code (Python, Nim, BybyLang, C) is covered by the [Trace API](trace-api.md); this page covers what the lifter does with it.
@@ -39,8 +39,8 @@ uses its original checkpoints and records trace metadata only.
 
 ```sh
 BYBY_FIR_PROBE_STEPS=prefill:1,decode:1 \
-other/formers.n/firlift/firlift --config CONFIG --weights model.nimq --out DIR --report \
-  --run other/formers.n/formers-cli --models MODELS -m model.nimq --raw -p "$PROMPT" -n 4 --temp 0
+../formers.n/firlift/firlift --config CONFIG --weights model.nimq --out DIR --report \
+  --run ../formers.n/formers-cli --models MODELS -m model.nimq --raw -p "$PROMPT" -n 4 --temp 0
 ```
 
 `--run` and everything after it is the command (put it last); `--trace` is not allowed with
@@ -82,7 +82,7 @@ end
 ## Lift
 
 ```
-other/formers.n/firlift/firlift --trace t.fprobe --config config.json --out DIR \
+../formers.n/firlift/firlift --trace t.fprobe --config config.json --out DIR \
   [--weights model.nimq]... [--slice A:B | --step N] [--context TOKENS] [--embedding TENSOR] [--report]
 ```
 
@@ -128,7 +128,7 @@ reference.
 
 ## Micro-kernel library
 
-`other/formers.n/firlift/kernel_library.nim` holds the bodies the lifter emits:
+`../formers.n/firlift/kernel_library.nim` holds the bodies the lifter emits:
 
 | Kernel | Tag | Shape/role |
 | --- | --- | --- |
@@ -138,16 +138,16 @@ reference.
 | `script.attention` | `aten::scaled_dot_product_attention` | RoPE + KV write + GQA decode; hidden=2048, heads=32, kv=4, head_dim=64, positions=2048 |
 | `script.add_rmsnorm` | `aten::add+aten::rms_norm` | library variant kept for models that need 2 outputs |
 
-`other/formers.n/firlift/test_library.nim` assembles the library bodies and runs
+`../formers.n/firlift/test_library.nim` assembles the library bodies and runs
 them on the production CPU VM against independent float formulas (tolerance
 `1e-4`). It covers rmsnorm (serial and 256-lane), add, mul, sigmoid and silu_mul.
 
 ## Builder API
 
-`other/formers.n/firlift/builder.nim` provides `BuilderConfig`, `BLinear`,
+`../formers.n/firlift/builder.nim` provides `BuilderConfig`, `BLinear`,
 `BRmsNorm`, `newBuilderModel`, `forwardStep`, `beginBuilderTrace` and
 `traceModel`. A model is built from the same library classes, one forward call
-records one step, and `firlift` emits the file. `other/formers.n/firlift/builder_test`
+records one step, and `firlift` emits the file. `../formers.n/firlift/builder_test`
 (the compile target is shown below) records a 1-layer 2048-wide decoder, lifts
 it and passes `--fir-check`.
 
@@ -169,30 +169,30 @@ it and passes `--fir-check`.
 
 ```sh
 make formers-cli
-other/formers.n/formers-cli --models models/gpt2-125m --fir /tmp/gpt2-lifted/model.fir \
+../formers.n/formers-cli --models models/gpt2-125m --fir /tmp/gpt2-lifted/model.fir \
   -p "The capital of France is" -n 24 --temp 0 --backend cpu
 
 # record a TinyLlama decode step with the native runtime
 BYBY_FIR_PROBE=/tmp/tl.fprobe BYBY_FIR_PROBE_STEPS=decode:1 \
   ./nim_inference models/tinyllama models/tinyllama/model.nimq metal "Hi" 2 0 1.0
-other/formers.n/firlift/firlift --trace /tmp/tl.fprobe \
+../formers.n/firlift/firlift --trace /tmp/tl.fprobe \
   --config models/tinyllama/config.json --out /tmp/tl --report
-other/formers.n/formers-cli --fir-check /tmp/tl/model.fir
+../formers.n/formers-cli --fir-check /tmp/tl/model.fir
 
 # raw core trace -> generated micro-kernels (every session op)
-other/formers.n/firlift/firlift --trace /tmp/tl.fprobe \
+../formers.n/firlift/firlift --trace /tmp/tl.fprobe \
   --config models/tinyllama/config.json --out /tmp/tl-sess --report
-other/formers.n/formers-cli --models models/tinyllama -m models/tinyllama/model.safetensors \
+../formers.n/formers-cli --models models/tinyllama -m models/tinyllama/model.safetensors \
   --fir /tmp/tl-sess/model.fir -p "The capital of France is" -n 24 --temp 0 --backend metal
 
 # builder
 nim c -d:release --path:vendor/bybylang --nimcache:nimcache/builder-test \
-  -o:/tmp/builder_test other/formers.n/firlift/builder_test.nim
+  -o:/tmp/builder_test ../formers.n/firlift/builder_test.nim
 ```
 
 ## Session-op kernels
 
-`other/formers.n/firlift/kernel_gen.nim` generates one micro-kernel body per session
+`../formers.n/firlift/kernel_gen.nim` generates one micro-kernel body per session
 op, from the dimensions of the call and with the call's argument order as port order.
 The bodies use only `session_vm` mnemonics, so the same text runs on the CPU VM, the
 Metal JIT and the Vulkan VM. A kernel that updates a buffer in place (KV cache, SSM
@@ -367,7 +367,7 @@ reported range or use an override.
 ## Codestral on Vulkan
 
 Run `make formers-cli` in the build step to compile both the CLI and the lifter.
-Run `make firlift` to rebuild only `other/formers.n/firlift/firlift`.
+Run `make firlift` to rebuild only `../formers.n/firlift/firlift`.
 
 Lift the actual prompt you want to run. With `model_type=mamba2`, `firlift`
 records native prefill batch widths, the selected SSD pipeline, and the names of
@@ -380,12 +380,12 @@ FP4/FP16 tile GEMMs and SSD session operations. Decode uses the recorded
 micro-VM programs.
 
 ```sh
-other/formers.n/firlift/firlift --config "$HF_DIR/config.json" \
+../formers.n/firlift/firlift --config "$HF_DIR/config.json" \
   --weights "$BASE" --context 512 --out "$OUT" --report \
-  --run other/formers.n/formers-cli --models "$MODELS" -m "$BASE" \
+  --run ../formers.n/formers-cli --models "$MODELS" -m "$BASE" \
   --lora "$LORA" --tokenizer "$HF_DIR" --backend vulkan \
   -p "$PROMPT" -n 4 --temp 0 --repeat-penalty 1.0 --no-progress
-other/formers.n/formers-cli --models "$MODELS" -m "$BASE" --lora "$LORA" \
+../formers.n/formers-cli --models "$MODELS" -m "$BASE" --lora "$LORA" \
   --tokenizer "$HF_DIR" --fir "$OUT/model.fir" --config "$OUT/config.json" \
   --backend vulkan -p "$PROMPT" -n 200 --temp 0 --repeat-penalty 1.0 \
   --no-progress -c 512
@@ -442,9 +442,9 @@ the plain ATen-level ops. Do not pass `--weights` (it selects the raw-slot lift)
 
 ```sh
 BYBY_FIR_PROBE=/tmp/tl.fprobe BYBY_FIR_PROBE_STEPS=decode:1 \
-  other/formers.n/formers-cli --models models/tinyllama -p "Hi" -n 2 --temp 0 --no-progress --backend metal
-other/formers.n/firlift/firlift --trace /tmp/tl.fprobe --config models/tinyllama/config.json --out /tmp/tl --report
-other/formers.n/formers-cli --models models/tinyllama -m models/tinyllama/model.safetensors \
+  ../formers.n/formers-cli --models models/tinyllama -p "Hi" -n 2 --temp 0 --no-progress --backend metal
+../formers.n/firlift/firlift --trace /tmp/tl.fprobe --config models/tinyllama/config.json --out /tmp/tl --report
+../formers.n/formers-cli --models models/tinyllama -m models/tinyllama/model.safetensors \
   --fir /tmp/tl/model.fir --raw -p "The capital of France is" -n 14 --temp 0 --backend metal
 ```
 
@@ -503,7 +503,7 @@ run this benchmark from the repository root:
 ```sh
 BACKEND=vulkan nim c -r -d:release --hints:off --path:vendor/bybylang \
   --nimcache:/tmp/firlift-q4-bench-cache -o:/tmp/firlift-q4-bench \
-  other/formers.n/firlift/bench_q4_gemv.nim
+  ../formers.n/firlift/bench_q4_gemv.nim
 ```
 
 It checks both generated kernels against native Q4 before reporting median dispatch times. Uploads and
@@ -615,15 +615,15 @@ which the runner repeats over the prompt in chunks of that many rows. The runtim
 
 ```sh
 BYBY_FIR_PROBE=/tmp/t64.fprobe BYBY_FIR_PROBE_STEPS=prefill:1,decode:1 \
-  other/formers.n/formers-cli --models models/tinyllama -p "$(yes a | head -46 | tr '\n' ' ')" -n 2 --temp 0 --no-progress --backend metal
-FIRLIFT_TARGET=apple other/formers.n/firlift/firlift --trace /tmp/t64.fprobe --config models/tinyllama/config.json --out /tmp/t64a
+  ../formers.n/formers-cli --models models/tinyllama -p "$(yes a | head -46 | tr '\n' ' ')" -n 2 --temp 0 --no-progress --backend metal
+FIRLIFT_TARGET=apple ../formers.n/firlift/firlift --trace /tmp/t64.fprobe --config models/tinyllama/config.json --out /tmp/t64a
 ```
 
 The lifted TinyLlama graphs are `models/tinyllama/lifted/model.fir` (Apple GPU) and
 `models/tinyllama/lifted/model_intel.fir`:
 
 ```sh
-other/formers.n/formers-cli_arm64 --models models/tinyllama -m models/tinyllama/model.safetensors \
+../formers.n/formers-cli_arm64 --models models/tinyllama -m models/tinyllama/model.safetensors \
   --fir models/tinyllama/lifted/model.fir --raw -p "The capital of France is" -n 64 --temp 0 --backend metal
 ```
 
@@ -632,10 +632,10 @@ native chunk budget raised so the second chunk takes the rest of the prompt:
 
 ```sh
 BYBY_UBATCH=512 BYBY_PREFILL_CB_MS=450 BYBY_FIR_PROBE_STEPS=prefill:2,decode:1 BYBY_FIR_PROBE_DATA=0 \
-other/formers.n/firlift/firlift --config models/tinyllama/config.json --out "$OUT" --report \
-  --run other/formers.n/formers-cli --models models/tinyllama -m models/tinyllama/model.nimq \
+../formers.n/firlift/firlift --config models/tinyllama/config.json --out "$OUT" --report \
+  --run ../formers.n/formers-cli --models models/tinyllama -m models/tinyllama/model.nimq \
     --raw -p "$PROMPT_512_TOKENS" -n 4 --temp 0 --backend metal --no-progress
-other/formers.n/formers-cli --models models/tinyllama -m models/tinyllama/model.nimq \
+../formers.n/formers-cli --models models/tinyllama -m models/tinyllama/model.nimq \
   --fir models/tinyllama/lifted/model_intel.fir --raw -p "$PROMPT" -n 64 --temp 0 --backend metal -c 2048
 ```
 
@@ -666,8 +666,8 @@ weight, one arena for activations and KV caches):
 
 ```sh
 BYBY_FIR_PROBE_STEPS=prefill:2,decode:1 BYBY_FIR_PROBE_DATA=0 \
-other/formers.n/firlift/firlift --config "$MODELS/config.json" --context 512 --out "$OUT" --report \
-  --run other/formers.n/formers-cli --models "$MODELS" -m "$MODELS/model.nimq" --raw --add-special-tokens \
+../formers.n/firlift/firlift --config "$MODELS/config.json" --context 512 --out "$OUT" --report \
+  --run ../formers.n/formers-cli --models "$MODELS" -m "$MODELS/model.nimq" --raw --add-special-tokens \
   -p "$PROMPT" -n 4 --temp 0 --backend vulkan --no-progress --no-warmup -c 512
 ```
 
@@ -683,7 +683,7 @@ DeepSeek Coder 6.7B (32 layers, hidden 4096, 224 resident matrices) lifted for a
 `models/deepseek-coder-6.7b/lifted/model_intel.fir`:
 
 ```sh
-other/formers.n/formers-cli --models test/deepseek-inference/models \
+../formers.n/formers-cli --models test/deepseek-inference/models \
   --fir models/deepseek-coder-6.7b/lifted/model_intel.fir \
   --raw --add-special-tokens -p "$PROMPT" -n 64 --temp 0 --backend metal -c 512
 ```
@@ -707,12 +707,12 @@ trace or sidecar file (see "Record without files"); with a trace file already on
 `--trace "$TRACE"` in its place:
 
 ```sh
-other/formers.n/firlift/firlift \
+../formers.n/firlift/firlift \
   --config test/mamba3/models/mamba3-siso-187m/config.json \
   --weights test/mamba3/models/mamba3_siso_187m.nimq --out "$OUT" --report \
-  --run other/formers.n/formers-cli --models test/mamba3/models \
+  --run ../formers.n/formers-cli --models test/mamba3/models \
     -m test/mamba3/models/mamba3_siso_187m.nimq --lora "$LORA" --raw -p "$PROMPT" -n 4 --temp 0 --backend metal
-other/formers.n/formers-cli --models test/mamba3/models/mamba3-siso-187m \
+../formers.n/formers-cli --models test/mamba3/models/mamba3-siso-187m \
   -m test/mamba3/models/mamba3_siso_187m.nimq --fir "$OUT/model.fir" \
   --raw --add-special-tokens -p "What is the capital of France?" -n 32 --temp 0 --backend metal
 ```

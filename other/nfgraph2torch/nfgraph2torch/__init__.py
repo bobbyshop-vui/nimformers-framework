@@ -16,7 +16,7 @@ import sys
 
 
 def _locate_formers():
-    """Put the ``formers`` package on ``sys.path`` (it lives in other/formers.n/python)."""
+    """Put the ``formers`` package on ``sys.path`` (it lives in the formers.n repository, python/)."""
     try:
         import formers.fir  # noqa: F401
         return
@@ -24,13 +24,21 @@ def _locate_formers():
         pass
     here = os.path.dirname(os.path.abspath(__file__))
     candidates = [os.environ.get("NFGRAPH2TORCH_FORMERS", ""),
-                  os.path.join(here, "..", "..", "formers.n", "python")]
+                  # sibling checkout: <apps>/nimformers-framework and <apps>/formers.n
+                  os.path.join(here, "..", "..", "..", "..", "formers.n", "python")]
+    try:  # nimble install of formers.n
+        import subprocess
+        out = subprocess.run(["nimble", "path", "formers_n"], capture_output=True, text=True).stdout.split()
+        if out:
+            candidates.append(os.path.join(out[0], "python"))
+    except OSError:
+        pass
     for c in candidates:
         if c and os.path.isdir(os.path.join(c, "formers")):
             sys.path.insert(0, os.path.abspath(c))
             return
     raise ImportError("cannot find the formers package; set NFGRAPH2TORCH_FORMERS to "
-                      "other/formers.n/python")
+                      "formers.n/python (or nimble install formers.n)")
 
 
 _locate_formers()

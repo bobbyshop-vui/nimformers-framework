@@ -16,7 +16,7 @@ workers on other machines of the same network.
 - `vendor/bybylang/distributed_lan.nim` contains LAN groups; `distributed.nim` exports them.
 - `bindings/nimformers_shared.nim` contains the Nim dynamic C ABI binding.
 - `nimformers/distributed.py` exposes the shared scheduler to Python.
-- `other/formers.n/` contains the `formers-cli` integration.
+- `../formers.n/` contains the `formers-cli` integration.
 
 ## Pick devices and split the work
 
@@ -92,7 +92,7 @@ Use `init_process_group(devices, ratios=None)` from `nimformers.distributed`.
 For Nim or BybyLang, call `runFormersBatch` with a group, the `formers-cli`
 executable, CLI model arguments, and prompts. Python's
 `formers.Model.generate_batch(..., group=group)` and `generate_ids_batch`
-use that same native entry point. See the [formers.n Python API](../other/formers.n/README.md#python-api).
+use that same native entry point. See the [formers.n Python API](https://github.com/bobbyshop-vui/formers.n/blob/main/README.md#python-api).
 
 In Nim, `runFormersBatch` returns each prompt's stdout in input order.
 `runFormersBatchDetailed` returns `ParallelResult` values with both `stdout`
@@ -111,7 +111,7 @@ prompts and independent VM data across devices on one machine.
 Repeat `-p` or `-f` to send multiple prompts through the native scheduler:
 
 ```sh
-other/formers.n/formers-cli --models test/mamba3/models \
+../formers.n/formers-cli --models test/mamba3/models \
   -m test/mamba3/models/mamba3_siso_187m.nimq \
   --config test/mamba3/models/mamba3-siso-187m/config.json \
   --tokenizer test/mamba3/models/mamba3-siso-187m --no-lora \

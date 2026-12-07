@@ -258,13 +258,13 @@ make formers-fir-test
 make formers-smoke
 ```
 
-`formers-cli` (alias `build-formers`) build `other/formers.n/formers-cli` bằng
-BybyLang và `other/formers.n/firlift/firlift` bằng Nim. `make firlift` chỉ build
+`formers-cli` (alias `build-formers`) build `../formers.n/formers-cli` bằng
+BybyLang và `../formers.n/firlift/firlift` bằng Nim. `make firlift` chỉ build
 lại lifter. `formers` build rồi mở chat với
 `--models $(FORMERS_MODELS)` (mặc định `test/codestral/models`); `ARGS` khác rỗng thì
 thay toàn bộ đối số. `formers-test` kiểm tra nhận diện kiến trúc mà không nạp trọng số;
 `formers-fir-test` chạy kiểm tra parser/registry FIR và kernel Mamba-3 trên CPU; `formers-smoke` chạy một Llama ngẫu nhiên tí hon trên GPU. `formers-clean` xoá build của
-formers.n. Xem cách dùng trong [hướng dẫn formers.n](../other/formers.n/README.md)
+formers.n. Xem cách dùng trong [hướng dẫn formers.n](https://github.com/bobbyshop-vui/formers.n/blob/main/README.md)
 và [lift FIR cho Codestral trên Vulkan](fir-script-lift.md#codestral-on-vulkan).
 
 

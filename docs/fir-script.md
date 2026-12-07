@@ -8,7 +8,7 @@ loop-based `session_vm` micro-kernel; everything else uses generic loop-based
 kernels. The package uses only the Python standard library. Tracing records
 shapes, checkpoint names, operations and effects; it never opens a checkpoint.
 
-Run from `other/formers.n/python` (or add that directory to `PYTHONPATH`).
+Run from `../formers.n/python` (or add that directory to `PYTHONPATH`).
 
 ## Quick start
 
@@ -386,7 +386,7 @@ the `--report` mode and `--fir-check` of the optimized and unoptimized real-size
 exports.
 
 ```sh
-cd other/formers.n/python
+cd ../formers.n/python
 python3 -m unittest
 ```
 

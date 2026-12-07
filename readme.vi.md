@@ -2,11 +2,11 @@
 
 [English](readme.md) | [Tiếng Việt](readme.vi.md)
 
-> **formers.n** (`other/formers.n/`) là runner dùng ngay của framework: một
+> **formers.n** (`../formers.n/`) là runner dùng ngay của framework: một
 > `formers-cli` kiểu llama.cpp tự nhận diện model trong thư mục và chạy DeepSeek/Llama,
 > Codestral (Mamba-2, LoRA) hoặc Mamba-3 SISO 187M/1.5B. Build bằng `make formers-cli`;
 > cách dùng ở [mục formers.n](#chạy-deepseek-codestral-hoặc-mamba-3-bằng-formersn-formers-cli)
-> và [`other/formers.n/README.md`](other/formers.n/README.md). Mới: **FIR**, IR phía model
+> và [`../formers.n/README.md`](https://github.com/bobbyshop-vui/formers.n/blob/main/README.md). Mới: **FIR**, IR phía model
 > (`--fir`) cho phép model tự khai báo micro-kernel; xem [FIR](docs/fir.vi.md).
 
 **Benchmark** (tok/s prefill/decode trên Tesla T4 và Intel Iris Plus 640):
@@ -208,10 +208,10 @@ Chạy hai model này qua `formers-cli` (Mamba-3 chỉ hỗ trợ một prompt, 
 make build-formers
 
 # 187M + gated LoRA
-other/formers.n/formers-cli --models test/mamba3/models -m test/mamba3/models/mamba3_siso_187m.nimq --config test/mamba3/models/mamba3-siso-187m/config.json --tokenizer test/mamba3/models/mamba3-siso-187m --lora test/mamba3/models/runs/mamba3-siso-187m-gated/lora.bin -p 'Write a Python function to check if a string is a palindrome' -n 64 --temp 0.7 --backend metal
+../formers.n/formers-cli --models test/mamba3/models -m test/mamba3/models/mamba3_siso_187m.nimq --config test/mamba3/models/mamba3-siso-187m/config.json --tokenizer test/mamba3/models/mamba3-siso-187m --lora test/mamba3/models/runs/mamba3-siso-187m-gated/lora.bin -p 'Write a Python function to check if a string is a palindrome' -n 64 --temp 0.7 --backend metal
 
 # 1.5B + gated LoRA
-other/formers.n/formers-cli --models test/mamba3/models -m test/mamba3/models/mamba3_siso_1.5b.nimq --config test/mamba3/models/mamba3-siso-1.5b/config.json --tokenizer test/mamba3/models/mamba3-siso-1.5b --lora test/mamba3/models/runs/mamba3-siso-1.5b-gated/lora-g1.bin -p 'Write a Python function to check if a string is a palindrome' -n 64 --temp 0.7 --backend metal
+../formers.n/formers-cli --models test/mamba3/models -m test/mamba3/models/mamba3_siso_1.5b.nimq --config test/mamba3/models/mamba3-siso-1.5b/config.json --tokenizer test/mamba3/models/mamba3-siso-1.5b --lora test/mamba3/models/runs/mamba3-siso-1.5b-gated/lora-g1.bin -p 'Write a Python function to check if a string is a palindrome' -n 64 --temp 0.7 --backend metal
 ```
 
 Dùng `--detect-only` cùng `-m`, `--config` và `--tokenizer` của từng model để xem nhánh nhận diện mà không nạp model hoặc sinh text; đổi `--lora FILE` thành `--no-lora` để chạy base không adapter. Bật `--verbose`
@@ -436,7 +436,7 @@ Chẩn đoán (chậm hơn, không phải nhánh nhanh):
 
 ### Chạy DeepSeek, Codestral hoặc Mamba-3 bằng formers.n (`formers-cli`)
 
-formers.n (`other/formers.n/`) là CLI kiểu llama.cpp viết bằng BybyLang trên các
+formers.n (`../formers.n/`) là CLI kiểu llama.cpp viết bằng BybyLang trên các
 block của nimformers. Chỉ cần trỏ vào thư mục model: nó nhận diện kiến trúc từ
 `config.json` và header `.nimq`, rồi chạy đúng nhánh với một binary và một bộ flag:
 
@@ -454,9 +454,9 @@ make formers-cli
 ```
 
 Target này build compiler BybyLang trong `vendor/bybylang` khi cần, biên dịch AOT
-`other/formers.n/src/formers_cli.bybylang` sang Nim và ghi ra
-`other/formers.n/formers-cli`, đồng thời biên dịch lifter Nim thành
-`other/formers.n/firlift/firlift`. `make build-formers` là cùng target.
+`../formers.n/src/formers_cli.bybylang` sang Nim và ghi ra
+`../formers.n/formers-cli`, đồng thời biên dịch lifter Nim thành
+`../formers.n/firlift/firlift`. `make build-formers` là cùng target.
 `make firlift` chỉ build lại lifter. Runner dùng backend Metal và Vulkan
 của framework.
 
@@ -466,14 +466,14 @@ Tải model trước (`make download-models`), rồi từ thư mục gốc:
 
 ```sh
 # Codestral + QLoRA, chat nhiều lượt
-other/formers.n/formers-cli --models test/codestral/models -cnv -n 256
+../formers.n/formers-cli --models test/codestral/models -cnv -n 256
 
 # DeepSeek Coder, một prompt
-other/formers.n/formers-cli --models test/deepseek-inference/models \
+../formers.n/formers-cli --models test/deepseek-inference/models \
   -p "Write a Python function for Fibonacci." -n 128
 
 # Chỉ in kết quả nhận diện, không nạp trọng số
-other/formers.n/formers-cli --models test/codestral/models --detect-only
+../formers.n/formers-cli --models test/codestral/models --detect-only
 ```
 
 Hoặc qua make (`make formers` tự build trước):
@@ -577,15 +577,15 @@ và gợi ý chạy lại với `--verbose`.
 
 | Target | Làm gì |
 | --- | --- |
-| `make formers-cli` / `make build-formers` | build `other/formers.n/formers-cli` và `other/formers.n/firlift/firlift` |
-| `make firlift` | build `other/formers.n/firlift/firlift` |
+| `make formers-cli` / `make build-formers` | build `../formers.n/formers-cli` và `../formers.n/firlift/firlift` |
+| `make firlift` | build `../formers.n/firlift/firlift` |
 | `make formers` | build rồi chat với `FORMERS_MODELS` (mặc định `test/codestral/models`); `ARGS='...'` thay toàn bộ đối số |
 | `make formers-test` | test nhận diện kiến trúc, không nạp model, không cần GPU |
 | `make formers-smoke` | tạo một Llama ngẫu nhiên tí hon và chạy end to end trên GPU |
 | `make formers-clean` | xoá build và binary của formers.n (`make clean` cũng xoá) |
 
 Chi tiết hơn (cấu trúc mã nguồn, luật nhận diện, phần chưa làm):
-[`other/formers.n/README.md`](other/formers.n/README.md).
+[`../formers.n/README.md`](https://github.com/bobbyshop-vui/formers.n/blob/main/README.md).
 
 
 ### Train Spectron bằng `test/spectron/test_nimformer.nim`

@@ -16,7 +16,7 @@ worker trên các máy khác trong cùng mạng.
 - `vendor/bybylang/distributed_lan.nim` chứa LAN group; `distributed.nim` export lại module này.
 - `bindings/nimformers_shared.nim` chứa binding Nim cho C ABI động.
 - `nimformers/distributed.py` cung cấp API scheduler cho Python.
-- `other/formers.n/` chứa phần tích hợp vào `formers-cli`.
+- `../formers.n/` chứa phần tích hợp vào `formers-cli`.
 
 ## Chọn thiết bị và tỷ lệ chia
 
@@ -89,7 +89,7 @@ trong item đó.
 Nim và BybyLang gọi `runFormersBatch` với group, executable `formers-cli`,
 tham số model của CLI và các prompt. `formers.Model.generate_batch(...,
 group=group)` và `generate_ids_batch` trong Python gọi cùng API native.
-[Python API của formers.n](../other/formers.n/README.md#python-api)
+[Python API của formers.n](https://github.com/bobbyshop-vui/formers.n/blob/main/README.md#python-api)
 
 Trong Nim, `runFormersBatch` trả stdout của từng prompt theo thứ tự đầu vào.
 `runFormersBatchDetailed` trả `ParallelResult` gồm cả `stdout` và `stderr`
@@ -107,7 +107,7 @@ này phân phối các prompt hoặc dữ liệu VM độc lập trên cùng m�
 Lặp `-p` hoặc `-f` để đưa nhiều prompt vào scheduler native:
 
 ```sh
-other/formers.n/formers-cli --models test/mamba3/models \
+../formers.n/formers-cli --models test/mamba3/models \
   -m test/mamba3/models/mamba3_siso_187m.nimq \
   --config test/mamba3/models/mamba3-siso-187m/config.json \
   --tokenizer test/mamba3/models/mamba3-siso-187m --no-lora \

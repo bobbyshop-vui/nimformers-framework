@@ -29,7 +29,7 @@ from that record, instead of tracing Python forward code or as a check next to i
 ## Implementation status
 
 The recorder is in `vendor/bybylang/probe.nim` and writes `fprobe 2`; the lifter,
-kernel library and builder are in `other/formers.n/firlift/`. The format, the
+kernel library and builder are in `../formers.n/firlift/`. The format, the
 canonical `op` record, the graph/core lift modes and the current limits are in
 [`FIR from a core trace`](fir-script-lift.md). The analysis below is the
 inventory that the implementation uses; `fgir 1` is no longer the lifter's
@@ -41,7 +41,7 @@ output format.
 
 | Layer | Location | What passes through |
 |---|---|---|
-| L3 model encoders | `gpu_layers.nim:93` `encodeVmKernel`, `kernelfortest/fp4_gemv_gpu.nim:116` `encodeFp4Gemv`, `test/codestral/mamba2_fused_step.nim:136` `encodeVm` and `:321` `encodeLayerV2`, `test/mamba3/m3_gpu_runtime.nim:73-79` `encode`, `other/formers.n/src/formers/ir/fir_graph.bybylang:197` `fgEncodeMicro` and `:210` `fgEncodeNode` | kernel name, role/tag (`m3resident_<dims>_norm`), the `VmProgram` in scope, the arena and offset handles |
+| L3 model encoders | `gpu_layers.nim:93` `encodeVmKernel`, `kernelfortest/fp4_gemv_gpu.nim:116` `encodeFp4Gemv`, `test/codestral/mamba2_fused_step.nim:136` `encodeVm` and `:321` `encodeLayerV2`, `test/mamba3/m3_gpu_runtime.nim:73-79` `encode`, `../formers.n/src/formers/ir/fir_graph.bybylang:197` `fgEncodeMicro` and `:210` `fgEncodeNode` | kernel name, role/tag (`m3resident_<dims>_norm`), the `VmProgram` in scope, the arena and offset handles |
 | L2 session API | `vendor/bybylang/gpubackend.nim:926` `sessionBegin`, `:2246` `sessionEnd`, `:1191` `sessionMatmul`, `:2623` `sessionMatmulQ4`, `:1383` `sessionRmsnormEnc`, `:1459` `sessionAttentionDecodeGqaEnc`, `:1665` `sessionKvScatterEnc`, `:1763` `sessionRope`, `:1835` `sessionCopyInto`, `:993` `sessionJitMicroVmEnc`, `:949` `sessionMicroVmEnc`, `:2339` `sessionRead`, `:1003` `sessionUpload` | semantic op, M/K/N, rows/cols, eps, head counts, the `SessionHandle`s (`:882`), `ResidentWeightHandle` k/n/groupSize (`:2481`) |
 | L1 encode bridge | `vendor/bybylang/micro_kernel/session_vm_dispatch.nim:33-63` (Metal `sessionPipeline`, `sessionBindBuffer`, `sessionBindInt/Float`, `sessionDispatch`) and `:94-107` (Vulkan wrappers); shared `:114` `sessionEncPipeline`, `:121` `sessionEncBindVkOrMetal`, `:133` `sessionEncDispatch` | pipeline name, slot index, handle, offset, nThreads, tgSize, tgBytes |
 | L0 Metal | `vendor/bybylang/backends/metal/metal_shim.m:766` `metal_session_begin` creates `gSessionEncoder` (`:773`); `:2574` `metal_enc_pipeline` (looks up `gJitPipelines` at `:2572`, then the library cache `getPipeline` at `:111`/`:38`); `:2595` bind buffer; `:2607` bind int; `:2631` and `:2656` dispatch; `:2681` barrier; `:2819` `metal_jit_compile` | every `setComputePipelineState`/`setBuffer`/`setBytes`/`dispatch*` on the session encoder, including the about 20 fixed `*_enc` kernels that skip L1 (`metal_shim.h:141-288`) |

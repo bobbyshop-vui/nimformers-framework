@@ -24,9 +24,9 @@ Intel Iris Plus Graphics 640 with Vulkan (MoltenVK), chat mode, temperature 0.7:
 prompt 23 tokens in 1.146 s (20.07 tok/s), 45 generated tokens in 8.132 s (5.53 tok/s).
 
 ```sh
-other/formers.n/formers-cli --models models/tinyllama -cnv --temp 0 --backend metal -n 100 <<< $'Hello\n/exit'
+../formers.n/formers-cli --models models/tinyllama -cnv --temp 0 --backend metal -n 100 <<< $'Hello\n/exit'
 P=$(yes 'The quick brown fox jumps over the lazy dog.' | head -n 70 | tr '\n' ' ')
-printf '%s Summarize.\n/exit\n' "$P" | other/formers.n/formers-cli --models models/tinyllama -cnv --temp 0 --backend metal -n 50
+printf '%s Summarize.\n/exit\n' "$P" | ../formers.n/formers-cli --models models/tinyllama -cnv --temp 0 --backend metal -n 50
 ```
 
 ## Tiếng Việt
@@ -53,7 +53,7 @@ Intel Iris Plus Graphics 640 với Vulkan (MoltenVK), chế độ chat, temperat
 prompt 23 token trong 1,146 s (20,07 tok/s), sinh 45 token trong 8,132 s (5,53 tok/s).
 
 ```sh
-other/formers.n/formers-cli --models models/tinyllama -cnv --temp 0 --backend metal -n 100 <<< $'Hello\n/exit'
+../formers.n/formers-cli --models models/tinyllama -cnv --temp 0 --backend metal -n 100 <<< $'Hello\n/exit'
 P=$(yes 'The quick brown fox jumps over the lazy dog.' | head -n 70 | tr '\n' ' ')
-printf '%s Summarize.\n/exit\n' "$P" | other/formers.n/formers-cli --models models/tinyllama -cnv --temp 0 --backend metal -n 50
+printf '%s Summarize.\n/exit\n' "$P" | ../formers.n/formers-cli --models models/tinyllama -cnv --temp 0 --backend metal -n 50
 ```

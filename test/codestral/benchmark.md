@@ -128,7 +128,7 @@ Tesla T4, formers.n cell of `notebooks/codestral_colab_vulkan.ipynb`
 
 ```sh
 BYBY_MODEL_MMAP=1 BYBY_VULKAN_DEVICE_LOCAL=auto BYBY_VULKAN_TENSOR_CORES=1 \
-  other/formers.n/formers-cli --models test/codestral/models --backend vulkan \
+  ../formers.n/formers-cli --models test/codestral/models --backend vulkan \
   -p "Write a Python function to check if a string is a palindrome" -n 256 \
   --temp 0 --no-merge-lora --no-progress --verbose
 ```
@@ -139,14 +139,14 @@ Tesla T4, `infer_lora` cell of the same notebook (prompt
 MacBook, formers.n:
 
 ```sh
-other/formers.n/formers-cli --models test/codestral/models --backend metal
-other/formers.n/formers-cli --models test/codestral/models --backend vulkan
+../formers.n/formers-cli --models test/codestral/models --backend metal
+../formers.n/formers-cli --models test/codestral/models --backend vulkan
 ```
 
 MacBook, FIR graph (22-token prompt ids, greedy):
 
 ```sh
-other/formers.n/formers-cli --models test/codestral/models --no-lora \
+../formers.n/formers-cli --models test/codestral/models --no-lora \
   -m test/codestral/models/codestral_mamba_only.nimq \
   --config models/codestral/lifted-metal/config.json \
   --tokenizer test/codestral/models/hf --fir models/codestral/lifted-metal/model.fir \

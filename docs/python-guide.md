@@ -221,7 +221,7 @@ for Llama/DeepSeek models compatible with the loader. See
 [Python API — Llama inference](python-api.md#llama-inference) for an example.
 
 For Codestral with merged LoRA, use the `formers` package to drive native
-inference or run the lifted FIR graph. [formers.n Python API](../other/formers.n/README.md#python-api)
+inference or run the lifted FIR graph. [formers.n Python API](https://github.com/bobbyshop-vui/formers.n/blob/main/README.md#python-api)
 For independent micro-VM and prompt batches across local devices, see
 [Device-parallel execution](distributed.md).
 

@@ -125,7 +125,7 @@ All three use the same bytecode instructions and backend implementations.
 - Softplus: CPU/JIT evaluate `log(1+exp(x))`; Python uses a stable branch for
   large positive inputs. The CPU fixture returns infinity at 100.
 
-`make -C other/formers.n fir-test` runs the production CPU conformance fixtures,
+`make -C ../formers.n NIMFORMERS_DIR=$PWD fir-test` runs the production CPU conformance fixtures,
 whitelist checks, bytecode comparisons and synthetic mixed-dtype loading tests.
 
 The initial config adapter reads Mamba dimensions: `hidden`, `inter`, `layers`,
@@ -178,7 +178,7 @@ names. FIR does not expand or execute the full graph itself.
 
 ## Kernel registry and bindings
 
-`firDefaultRegistry()` in `other/formers.n/src/formers/ir/fir_exec.bybylang`
+`firDefaultRegistry()` in `../formers.n/src/formers/ir/fir_exec.bybylang`
 registers actual framework builders:
 
 - `m3.prepare`: `prepareSiso`, one 256-lane group per head, 1024 shared bytes.
@@ -229,8 +229,8 @@ and per-layer storage allocation remain the caller's responsibility.
 ## Lightweight checks
 
 ```sh
-make -C other/formers.n fir-test
-other/formers.n/formers-cli --fir-check models/mamba3-1.5b/model.fir
+make -C ../formers.n NIMFORMERS_DIR=$PWD fir-test
+../formers.n/formers-cli --fir-check models/mamba3-1.5b/model.fir
 ```
 
 The checker resolves every node and actually builds all micro/builtin programs
@@ -249,7 +249,7 @@ inference is covered by these CPU tests.
 
 ## Resident Mamba-3 inference
 
-Pass `--fir models/mamba3-1.5b/model.fir` to `other/formers.n/formers-cli`
+Pass `--fir models/mamba3-1.5b/model.fir` to `../formers.n/formers-cli`
 with the usual Mamba-3 model/config/tokenizer options. The runner validates the
 file and installs an `M3ProgramProvider` for generation, then removes it even
 if generation fails. `FIR: provider used for N programs` is printed in quiet
@@ -272,7 +272,7 @@ implementation. External nodes remain validated by `--fir-check`. Linear++/gate
 sidecar programs, bias, LoRA and projection programs still use runtime builders.
 New architectures that need a different schedule also need a runtime adapter.
 
-`make -C other/formers.n fir-test` additionally compares all eight provider roles
+`make -C ../formers.n NIMFORMERS_DIR=$PWD fir-test` additionally compares all eight provider roles
 with direct builders (48 bytecode/dispatch comparisons at T=1,7,128 and two layer
 offsets), including a custom registry operation selected by the graph.
 
@@ -310,9 +310,9 @@ without loading weights. No token/position dimensions are hardcoded.
 ```sh
 make formers-cli
 make formers-fir-test
-other/formers.n/formers-cli --models models/gpt2-125m \
+../formers.n/formers-cli --models models/gpt2-125m \
   --fir models/gpt2-125m/model.fir --raw -p "Hello, my name is" -n 32 --temp 0 --backend cpu
-other/formers.n/formers-cli --models models/gpt2-125m -cnv --temp 0.8 --backend metal   # chat
+../formers.n/formers-cli --models models/gpt2-125m -cnv --temp 0.8 --backend metal   # chat
 ```
 
 Linear layers are Q4 resident by default (`--fir-f32` selects the fp32 reference) and
@@ -323,7 +323,7 @@ speed, Q4 quality and the offline HF comparison commands.
 ## Trace lifter
 
 `docs/fir-script-lift.md` describes `fprobe 2` and the compiler that rebuilds
-`model.fir` from a recorded decode step (`other/formers.n/firlift/`). The graph
+`model.fir` from a recorded decode step (`../formers.n/firlift/`). The graph
 runner can run the result directly: the GPT-2 125M round trip reproduces the
 hand-written file's structure and 24 greedy tokens, and the TinyLlama core trace
 lifts to a 16-node graph whose 24 tokens equal the Python reference export.

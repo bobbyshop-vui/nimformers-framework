@@ -52,9 +52,9 @@ the instruction whitelist.
 ```sh
 make formers-cli
 # check a .fir without loading weights: resolves every name, builds every micro program
-other/formers.n/formers-cli --fir-check models/mamba3-1.5b/model.fir
+../formers.n/formers-cli --fir-check models/mamba3-1.5b/model.fir
 # run Mamba-3 1.5B with its micro-kernels chosen by the FIR file
-other/formers.n/formers-cli --models test/mamba3/models \
+../formers.n/formers-cli --models test/mamba3/models \
   -m test/mamba3/models/mamba3_siso_1.5b.nimq \
   --config test/mamba3/models/mamba3-siso-1.5b/config.json \
   --tokenizer test/mamba3/models/mamba3-siso-1.5b \
@@ -78,7 +78,7 @@ and prompt settings to compare `[codestral-tokens]` with native. See the
 ## Tests
 
 ```sh
-make -C other/formers.n fir-test    # or: make formers-fir-test
+make -C ../formers.n NIMFORMERS_DIR=$PWD fir-test    # or: make formers-fir-test
 ```
 
 It parses the 1.5B file, builds every micro program with the 1.5B dimensions, runs the
@@ -106,11 +106,11 @@ All dimensions and epsilon come from the adjacent GPT-2 `config.json`.
 
 ```sh
 make formers-cli
-other/formers.n/formers-cli --fir-check models/gpt2-125m/model.fir
-other/formers.n/formers-cli --models models/gpt2-125m \
+../formers.n/formers-cli --fir-check models/gpt2-125m/model.fir
+../formers.n/formers-cli --models models/gpt2-125m \
   --fir models/gpt2-125m/model.fir --raw -p "Hello, my name is" -n 32 --temp 0 --backend cpu
 # GPU check: use the identical prompt and sampling settings
-other/formers.n/formers-cli --models models/gpt2-125m \
+../formers.n/formers-cli --models models/gpt2-125m \
   --fir models/gpt2-125m/model.fir --raw -p "Hello, my name is" -n 32 --temp 0 --backend metal
 # Use --backend vulkan for Vulkan instead.
 ```
@@ -184,17 +184,17 @@ are read back. Metal runs compiled MSL, Vulkan the existing GLSL JIT, CPU the
 framework's production `cpu_backend.vmRun`. Context overflow fails explicitly;
 positions are never wrapped. Prefill runs token by token through the same path.
 
-`make formers-fir-test` includes the model-folder test `models/gpt2-125m/test_model.bybylang` (also
-`make -C other/formers.n fir-graph-test`): seeded random micro fixtures through
+`make formers-fir-test` includes the model-folder test `../formers.n/tests/gpt2-125m/test_model.bybylang` (also
+`make -C ../formers.n NIMFORMERS_DIR=$PWD fir-graph-test`): seeded random micro fixtures through
 `vm_interp.runGrid`, poison-filled future KV slots, two tiny two-layer full graphs
 through the production CPU backend against independent float formulas, selective
 safetensors loading/routing and context/truncation rejection. Tolerance is `1e-4`.
 The real-model check is separate and requires the existing local weights:
 
 ```sh
-python3 models/gpt2-125m/check_hf.py --backend cpu
+python3 ../formers.n/tests/gpt2-125m/check_hf.py --backend cpu
 # Also runs the same comparison on GPU, outside the sandbox:
-python3 models/gpt2-125m/check_hf.py --backend metal
+python3 ../formers.n/tests/gpt2-125m/check_hf.py --backend metal
 ```
 
 Decode on Intel Iris Plus 640 in chat mode (see [benchmark](../models/gpt2-125m/benchmark.md)):

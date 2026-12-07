@@ -157,3 +157,22 @@ sources/assets, plus the shared library and worker built for the target OS.
 The GPU kernels' source and compiled shader files are runtime dependencies, so
 they are included. Checkpoints, tokenizers, model downloads, build caches, and
 benchmark artifacts are excluded.
+
+## Install formers.n on top of the package
+
+`formers-cli` and the FIR lifter live in their own repository,
+[formers.n](https://github.com/bobbyshop-vui/formers.n). Its Nimble package
+depends on this one, so a single command installs both: Nimble installs
+`nimformers` first (running the hook above), then builds `formers-cli` and
+`firlift` against that installed package and links them into `~/.nimble/bin`.
+
+```sh
+nimble install https://github.com/bobbyshop-vui/formers.n@#head
+formers-cli --models <dir> --detect-only
+```
+
+The formers.n sources import the framework as any Nimble application would
+(`import nim "session_vm"`, `import nim "vendor/bybylang/probe_weights"`, ...);
+the package therefore installs the modules and the small FIR fixtures
+(`models/*/model.fir`) they need. From a framework checkout, `make formers-cli`
+forwards to a sibling `../formers.n` checkout and points it at this checkout.

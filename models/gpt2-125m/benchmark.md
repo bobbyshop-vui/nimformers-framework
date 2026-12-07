@@ -18,10 +18,10 @@ Measured in chat mode (`-cnv`, temperature 0.8, chat template from `chat_templat
 | Vulkan | fp32 | 11 | 0.955 s, 11.52 tok/s | 51 | 5.974 s, 8.54 tok/s |
 
 ```sh
-other/formers.n/formers-cli --models models/gpt2-125m -cnv --temp 0.8 --backend metal
-other/formers.n/formers-cli --models models/gpt2-125m -cnv --temp 0.8 --backend vulkan
-other/formers.n/formers-cli --models models/gpt2-125m -cnv --fir-f32 --temp 0.8 --backend metal
-other/formers.n/formers-cli --models models/gpt2-125m -cnv --fir-f32 --temp 0.8 --backend vulkan
+../formers.n/formers-cli --models models/gpt2-125m -cnv --temp 0.8 --backend metal
+../formers.n/formers-cli --models models/gpt2-125m -cnv --temp 0.8 --backend vulkan
+../formers.n/formers-cli --models models/gpt2-125m -cnv --fir-f32 --temp 0.8 --backend metal
+../formers.n/formers-cli --models models/gpt2-125m -cnv --fir-f32 --temp 0.8 --backend vulkan
 ```
 
 ## Tiếng Việt
@@ -38,9 +38,9 @@ other/formers.n/formers-cli --models models/gpt2-125m -cnv --fir-f32 --temp 0.8 
 | Vulkan | fp32 | 11 | 0,955 s, 11,52 tok/s | 51 | 5,974 s, 8,54 tok/s |
 
 ```sh
-other/formers.n/formers-cli --models models/gpt2-125m -cnv --temp 0.8 --backend metal
-other/formers.n/formers-cli --models models/gpt2-125m -cnv --temp 0.8 --backend vulkan
-other/formers.n/formers-cli --models models/gpt2-125m -cnv --fir-f32 --temp 0.8 --backend metal
-other/formers.n/formers-cli --models models/gpt2-125m -cnv --fir-f32 --temp 0.8 --backend vulkan
+../formers.n/formers-cli --models models/gpt2-125m -cnv --temp 0.8 --backend metal
+../formers.n/formers-cli --models models/gpt2-125m -cnv --temp 0.8 --backend vulkan
+../formers.n/formers-cli --models models/gpt2-125m -cnv --fir-f32 --temp 0.8 --backend metal
+../formers.n/formers-cli --models models/gpt2-125m -cnv --fir-f32 --temp 0.8 --backend vulkan
 ```
 

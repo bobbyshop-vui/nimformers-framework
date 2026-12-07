@@ -301,7 +301,7 @@ That is the cold-start cost `infer_lora_bin` prints as `kernel setup/JIT`; the
 `Prefill` and `Decode` speeds it prints leave it out, and `Total` is wall time
 with it.
 
-`formers-cli -cnv` (`other/formers.n`) uses the same scheduler. A turn goes
+`formers-cli -cnv` ([formers.n](https://github.com/bobbyshop-vui/formers.n)) uses the same scheduler. A turn goes
 through `formersFeedChat`: all tokens but the last in chunks of 128, 32 and 8 rows
 (`m3PrefillBuckets`), the fewer than 8 left over as decode steps, and the last
 token as a decode step with logits. Only these chunk lengths exist, so
