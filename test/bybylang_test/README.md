@@ -6,7 +6,7 @@
 These tests use the BybyLang DSL/compiler in
 [`vendor/bybylang`](../../vendor/bybylang) to exercise Nimformers.
 For a line-by-line explanation of the DSL and C ABI calls, see the
-[BybyLang test API reference](../../docs/bybylang-tests.md).
+[BybyLang test API reference](../../docs/en/bybylang-tests.md).
 
 - `syntax_test.bybylang` — language features: functions with parameters and
   return types, type/const sections, `case`/`try`, field/index/compound

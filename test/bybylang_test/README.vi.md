@@ -5,7 +5,7 @@
 
 Bộ test dùng DSL/compiler BybyLang trong
 [`vendor/bybylang`](../../vendor/bybylang) để kiểm tra Nimformers.
-Xem [tham khảo API test BybyLang](../../docs/bybylang-tests.vi.md) để biết
+Xem [tham khảo API test BybyLang](../../docs/vi/bybylang-tests.md) để biết
 giải thích theo từng dòng cho DSL và các lời gọi C ABI.
 
 - `syntax_test.bybylang` — cú pháp ngôn ngữ: function có tham số và kiểu trả

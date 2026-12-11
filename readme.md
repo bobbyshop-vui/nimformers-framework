@@ -7,7 +7,7 @@
 > Codestral (Mamba-2, LoRA) or Mamba-3 SISO 187M/1.5B. Build it with `make formers-cli`;
 > usage is in [Run with formers.n](#run-deepseek-or-codestral-with-formersn-formers-cli) and
 > [`../formers.n/README.md`](https://github.com/bobbyshop-vui/formers.n/blob/main/README.md). New: **FIR**, a model-side IR
-> (`--fir`) that lets a model name its own micro-kernels; see [FIR](docs/fir.md).
+> (`--fir`) that lets a model name its own micro-kernels; see [FIR](docs/en/fir.md).
 
 **Benchmarks** (prefill/decode tok/s on Tesla T4 and Intel Iris Plus 640):
 [DeepSeek Coder 6.7B](test/deepseek-inference/benchmark.md) ·
@@ -16,9 +16,9 @@
 [GPT-2 125M via FIR](models/gpt2-125m/benchmark.md) ·
 [TinyLlama](models/tinyllama/benchmark.md)
 
-Nimformer is a Nim framework for transformer inference and training with Metal and Vulkan GPU backends. The API references, usage guides, file formats, and BybyLang GPU programming docs are in [`docs/`](docs/README.md).
+Nimformer is a Nim framework for transformer inference and training with Metal and Vulkan GPU backends. The API references, usage guides, file formats, and BybyLang GPU programming docs are in [`docs/`](docs/en/README.md).
 
-Start with the [documentation index](docs/README.md), then see [Getting Started](docs/getting-started.md) for a minimal program.
+Start with the [documentation index](docs/en/README.md), then see [Getting Started](docs/en/getting-started.md) for a minimal program.
 
 ## Install with Nimble
 
@@ -34,19 +34,19 @@ worker as part of this same command.
 
 Practical guides:
 
-- [Make commands](docs/make-commands.md): build versus run, binary outputs,
+- [Make commands](docs/en/make-commands.md): build versus run, binary outputs,
   required data, `ARGS`, backends, and cleanup.
-- [Train/chat Spectron with `test_nimformer`](docs/spectron-guide.md): configuration,
+- [Train/chat Spectron with `test_nimformer`](docs/en/spectron-guide.md): configuration,
   JSONL, BPE, checkpoints/resume, loss, and a Nim import example.
-- [Python from source to API](docs/python-guide.md): wrapper/shared-library setup,
+- [Python from source to API](docs/en/python-guide.md): wrapper/shared-library setup,
   NumPy, quantization, NIMQ, micro-VM, and troubleshooting.
-- [BybyLang walkthrough](docs/bybylang-guide.md): compiler, DSL/AOT, sessions,
+- [BybyLang walkthrough](docs/en/bybylang-guide.md): compiler, DSL/AOT, sessions,
   micro-kernels, and the C ABI.
 - [formers.n](#run-deepseek-or-codestral-with-formersn-formers-cli): one llama.cpp-style
   `formers-cli` for DeepSeek/Llama, Codestral (Mamba-2, LoRA), and Mamba-3 SISO
   187M/1.5B. Mamba-3 uses single-prompt generation; Llama and Mamba-2 also support chat.
 
-- [FIR (formers IR)](docs/fir.md): a thin model graph file that names micro-kernels,
+- [FIR (formers IR)](docs/en/fir.md): a thin model graph file that names micro-kernels,
   backend kernels and dimensions; `--fir` runs Mamba-3 resident inference through it.
 
 Model-specific programs and data live under `test/spectron/`, `test/codestral/`, `test/mamba3/`, and `test/deepseek-inference/`. Model assets live in each project's `models/` folder. The FP4 GEMV micro-kernel modules live under `kernelfortest/`; shared runtime modules remain at the project root.
@@ -63,7 +63,7 @@ tokenizers, and Llama inference.
 The `cpu` backend runs the same API, sessions, resident weights, and
 micro-kernels without a GPU. It uses runtime-dispatched SSE4/AVX2/AVX-512/
 NEON kernels with a small-op SSE policy (AVX frequency offset) and L3-aware
-matmul blocking; see [`docs/cpu-backend.md`](docs/cpu-backend.md).
+matmul blocking; see [`docs/en/cpu-backend.md`](docs/en/cpu-backend.md).
 
 Build it and run the Python tests:
 
@@ -85,7 +85,7 @@ with Context() as ctx:                 # auto -> Metal/Vulkan
 
 The Python package lives in `nimformers/`, the C header in
 `include/nimformers.h`, examples in `examples/python/` and `examples/c/`, and
-the full reference in [`docs/python-api.md`](docs/python-api.md).
+the full reference in [`docs/en/python-api.md`](docs/en/python-api.md).
 
 The same ABI can be imported from the vendored BybyLang compiler:
 
@@ -140,7 +140,7 @@ These repositories contain the model files used by the inference targets in this
 | [gpt2-125m](https://huggingface.co/bobbydeveloper2014/gpt2-125m) | `model.safetensors`, `model.fir`, and tokenizer files (`models/gpt2-125m`) | [gpt2-125m](https://github.com/bobbyshop-vui/nimformers-framework/tree/main/models/gpt2-125m) | `formers`, `download-fir-models` |
 | [huihui-moe-fir](https://huggingface.co/bobbydeveloper2014/huihui-moe-fir) | `model.fir`, weights, and tokenizer files (`models/huihui-moe-fir`) | [huihui-moe-fir](https://github.com/bobbyshop-vui/nimformers-framework/tree/main/models/huihui-moe-fir) | `formers`, `download-fir-models` |
 | [Math-SpectronNexus](https://huggingface.co/bobbydeveloper2014/Math-SpectronNexus) | Sequence program checkpoint, `sequence_program.nimq` | [Math SpectronNexus](test/math_spectronnexus/README.md) | `research_sequence`, `explore_sequence`, `download-models` |
-| [bybyai-spectron](https://huggingface.co/bobbydeveloper2014/bybyai-spectron) | `test_nimformer` checkpoint `finetune.nimq` and matching BPE tokenizer | [Spectron trainer](docs/spectron-guide.md) | `spectron-nexus inference`, `download-models` |
+| [bybyai-spectron](https://huggingface.co/bobbydeveloper2014/bybyai-spectron) | `test_nimformer` checkpoint `finetune.nimq` and matching BPE tokenizer | [Spectron trainer](docs/en/spectron-guide.md) | `spectron-nexus inference`, `download-models` |
 
 `make download-models` fetches all of the above into those paths, including the SpectronNexus program checkpoint at `test/math_spectronnexus/models/sequence_program.nimq` and the `test_nimformer` checkpoint/tokenizer at `test/spectron/models/` (`make download-fir-models` fetches only the FIR ones; requires the `hf` CLI from `pip install -U huggingface_hub`).
 
@@ -610,12 +610,12 @@ fetches the expanded corpus; `make prepare-spectron-scale-data` rebuilds it from
 the local sources. [`spectron_moe_colab_t4.ipynb`](notebooks/spectron_moe_colab_t4.ipynb)
 trains it on a Colab T4 with Tensor Cores and uploads the checkpoint every 20
 steps.
-[Spectron MoE guide](docs/spectron-guide.md#train-the-moe-on-the-expanded-packed-corpus)
+[Spectron MoE guide](docs/en/spectron-guide.md#train-the-moe-on-the-expanded-packed-corpus)
 
 The trainer supports a packed `uint16` corpus with one billion synthetic
 Python tokens and one billion English tokens. See how to build the corpus,
 train from the published weights and resume with Adam state.
-[Spectron packed training guide](docs/spectron-guide.md#train-on-the-packed-dataset)
+[Spectron packed training guide](docs/en/spectron-guide.md#train-on-the-packed-dataset)
 
 `make spectron-nexus training` compiles the trainer and resumes
 `test/spectron/models/finetune.nimq` by default. The `--raw-demo` mode reads
@@ -663,4 +663,4 @@ macOS). Use `make -n spectron-nexus training backend=vulkan` to preview the comm
 make spectron-nexus inference ARGS='--max-tokens=512'
 ```
 
-Type a prompt at `>>>` and enter `exit` or `quit` to stop. [Spectron inference guide](docs/spectron-guide.md#build-run-and-chat-with-the-demo-corpus)
+Type a prompt at `>>>` and enter `exit` or `quit` to stop. [Spectron inference guide](docs/en/spectron-guide.md#build-run-and-chat-with-the-demo-corpus)

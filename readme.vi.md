@@ -7,7 +7,7 @@
 > Codestral (Mamba-2, LoRA) hoặc Mamba-3 SISO 187M/1.5B. Build bằng `make formers-cli`;
 > cách dùng ở [mục formers.n](#chạy-deepseek-codestral-hoặc-mamba-3-bằng-formersn-formers-cli)
 > và [`../formers.n/README.md`](https://github.com/bobbyshop-vui/formers.n/blob/main/README.md). Mới: **FIR**, IR phía model
-> (`--fir`) cho phép model tự khai báo micro-kernel; xem [FIR](docs/fir.vi.md).
+> (`--fir`) cho phép model tự khai báo micro-kernel; xem [FIR](docs/vi/fir.md).
 
 **Benchmark** (tok/s prefill/decode trên Tesla T4 và Intel Iris Plus 640):
 [DeepSeek Coder 6.7B](test/deepseek-inference/benchmark.md) ·
@@ -18,26 +18,26 @@
 
 Nimformer là framework Nim cho inference và training transformer trên GPU
 Metal/Vulkan. Tài liệu API, hướng dẫn sử dụng, định dạng file và lập trình
-GPU BybyLang nằm trong [`docs/`](docs/README.vi.md).
+GPU BybyLang nằm trong [`docs/`](docs/vi/README.md).
 
-Bắt đầu ở [mục lục tài liệu](docs/README.vi.md), rồi xem
-[Bắt đầu sử dụng](docs/getting-started.vi.md) để có chương trình tối thiểu.
+Bắt đầu ở [mục lục tài liệu](docs/vi/README.md), rồi xem
+[Bắt đầu sử dụng](docs/vi/getting-started.md) để có chương trình tối thiểu.
 
 Các hướng dẫn thực hành:
 
-- [Lệnh Make](docs/make-commands.vi.md): target build/run, vị trí binary,
+- [Lệnh Make](docs/vi/make-commands.md): target build/run, vị trí binary,
   dữ liệu cần có, `ARGS`, backend và cleanup.
-- [Train/chat Spectron với `test_nimformer`](docs/spectron-guide.vi.md): cấu
+- [Train/chat Spectron với `test_nimformer`](docs/vi/spectron-guide.md): cấu
   hình, JSONL, BPE, checkpoint/resume, loss và ví dụ import Nim.
-- [Python từ source đến API](docs/python-guide.vi.md): wrapper/shared library,
+- [Python từ source đến API](docs/vi/python-guide.md): wrapper/shared library,
   NumPy, lượng tử hóa, NIMQ, micro-VM và xử lý lỗi.
-- [BybyLang thực hành](docs/bybylang-guide.vi.md): compiler, DSL/AOT, session,
+- [BybyLang thực hành](docs/vi/bybylang-guide.md): compiler, DSL/AOT, session,
   micro-kernel và C ABI.
 - [formers.n](#chạy-deepseek-codestral-hoặc-mamba-3-bằng-formersn-formers-cli): một
   `formers-cli` kiểu llama.cpp cho DeepSeek/Llama, Codestral (Mamba-2, LoRA)
   và Mamba-3 SISO (một prompt; không chat).
 
-- [FIR (formers IR)](docs/fir.vi.md): file đồ thị model mỏng, khai báo tên micro-kernel,
+- [FIR (formers IR)](docs/vi/fir.md): file đồ thị model mỏng, khai báo tên micro-kernel,
   kernel backend và kích thước; `--fir` chạy inference resident Mamba-3 qua file này.
 
 Chương trình/dữ liệu theo model nằm trong `test/spectron/`,
@@ -56,7 +56,7 @@ bytecode micro-VM, resident weights, tokenizer và inference Llama.
 Backend `cpu` chạy cùng API, session, resident weights và micro-kernel mà
 không cần GPU. Nó dùng kernel SSE4/AVX2/AVX-512/NEON chọn lúc chạy, chính
 sách SSE cho op nhỏ (tránh hạ xung AVX) và chia block matmul theo L3; xem
-[`docs/cpu-backend.vi.md`](docs/cpu-backend.vi.md).
+[`docs/vi/cpu-backend.md`](docs/vi/cpu-backend.md).
 
 Build và chạy test Python:
 
@@ -78,7 +78,7 @@ with Context() as ctx:                 # auto -> Metal/Vulkan
 
 Package ở `nimformers/`, header C ở `include/nimformers.h`, ví dụ ở
 `examples/python/` và `examples/c/`. Tài liệu đầy đủ:
-[`docs/python-api.md`](docs/python-api.vi.md).
+[`docs/vi/python-api.md`](docs/vi/python-api.md).
 
 Compiler BybyLang vendored cũng có thể import cùng ABI:
 
@@ -134,7 +134,7 @@ Các repository chứa file model dùng bởi target inference:
 | [gpt2-125m](https://huggingface.co/bobbydeveloper2014/gpt2-125m) | `model.safetensors`, `model.fir` và tokenizer (`models/gpt2-125m`) | [gpt2-125m](https://github.com/bobbyshop-vui/nimformers-framework/tree/main/models/gpt2-125m) | `formers`, `download-fir-models` |
 | [huihui-moe-fir](https://huggingface.co/bobbydeveloper2014/huihui-moe-fir) | `model.fir`, trọng số và tokenizer (`models/huihui-moe-fir`) | [huihui-moe-fir](https://github.com/bobbyshop-vui/nimformers-framework/tree/main/models/huihui-moe-fir) | `formers`, `download-fir-models` |
 | [Math-SpectronNexus](https://huggingface.co/bobbydeveloper2014/Math-SpectronNexus) | Checkpoint sequence program `sequence_program.nimq` | [Math SpectronNexus](test/math_spectronnexus/README.md) | `research_sequence`, `explore_sequence`, `download-models` |
-| [bybyai-spectron](https://huggingface.co/bobbydeveloper2014/bybyai-spectron) | Checkpoint `test_nimformer` `finetune.nimq` và tokenizer BPE đi kèm | [Trainer Spectron](docs/spectron-guide.vi.md) | `spectron-nexus inference`, `download-models` |
+| [bybyai-spectron](https://huggingface.co/bobbydeveloper2014/bybyai-spectron) | Checkpoint `test_nimformer` `finetune.nimq` và tokenizer BPE đi kèm | [Trainer Spectron](docs/vi/spectron-guide.md) | `spectron-nexus inference`, `download-models` |
 
 `make download-models` tải toàn bộ các repo trên về đúng các đường dẫn đó, gồm checkpoint SpectronNexus vào `test/math_spectronnexus/models/sequence_program.nimq` và checkpoint/tokenizer `test_nimformer` vào `test/spectron/models/` (`make download-fir-models` chỉ tải nhóm FIR; cần CLI `hf` từ `pip install -U huggingface_hub`).
 
@@ -596,12 +596,12 @@ có lượt gọi tool. Chạy `make download` rồi `make prepare-spectron-scal
 để tải và đóng gói corpus. Notebook
 [`spectron_moe_colab_t4.ipynb`](notebooks/spectron_moe_colab_t4.ipynb) train
 trên Colab T4 bằng Tensor Core, upload checkpoint mỗi 20 bước.
-[Hướng dẫn train Spectron MoE](docs/spectron-guide.vi.md#train-moe-với-corpus-đóng-gói-mở-rộng)
+[Hướng dẫn train Spectron MoE](docs/vi/spectron-guide.md#train-moe-với-corpus-đóng-gói-mở-rộng)
 
 Trainer hỗ trợ corpus `uint16` gồm một tỷ token Python tự sinh và một tỷ
 token tiếng Anh. Xem cách tạo corpus, khởi tạo từ trọng số đã công bố và
 train tiếp với trạng thái Adam.
-[Hướng dẫn train Spectron với corpus đóng gói](docs/spectron-guide.vi.md#train-với-bộ-dữ-liệu-đã-đóng-gói)
+[Hướng dẫn train Spectron với corpus đóng gói](docs/vi/spectron-guide.md#train-với-bộ-dữ-liệu-đã-đóng-gói)
 
 `make spectron-nexus training` biên dịch trainer và tự resume
 `test/spectron/models/finetune.nimq`. Chế độ `--raw-demo` đọc
@@ -663,4 +663,4 @@ make spectron-nexus inference ARGS='--max-tokens=512'
 ```
 
 Nhập prompt ở `>>>` và dùng `exit` hoặc `quit` để thoát.
-[Hướng dẫn inference Spectron](docs/spectron-guide.vi.md#build-chạy-và-chat-với-corpus-demo)
+[Hướng dẫn inference Spectron](docs/vi/spectron-guide.md#build-chạy-và-chat-với-corpus-demo)
