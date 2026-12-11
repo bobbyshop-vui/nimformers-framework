@@ -118,7 +118,7 @@ BYBY_METAL_JIT_ARCHIVE_SAVE=0 BYBY_METAL_JIT_LOG=0 \
 
 The same checkpoint with the LoRA merged, recorded once from the native chat
 path and lifted into a standalone `model.fir` (recording and lifting:
-[`docs/fir-script-lift.md`](../../docs/fir-script-lift.md)), against the native
+[`docs/en/fir-script-lift.md`](../../docs/en/fir-script-lift.md)), against the native
 runtime on one prompt of 171 tokens (BOS plus the 17-sentence text of the
 scheduler table above, no chat template, 64 greedy tokens). Six runs back to
 back in the order below (native, graph, graph, native, native, graph), so the
@@ -291,7 +291,7 @@ BYBY_METAL_JIT_ARCHIVE_SAVE=0 BYBY_METAL_JIT_LOG=0 \
 
 Cùng checkpoint đã gộp LoRA, ghi lại một lần từ đường chat native và lift thành
 `model.fir` độc lập (cách ghi và lift:
-[`docs/fir-script-lift.md`](../../docs/fir-script-lift.md)), so với runtime native
+[`docs/en/fir-script-lift.md`](../../docs/en/fir-script-lift.md)), so với runtime native
 trên một prompt 171 token (BOS cộng đoạn 17 câu của bảng bộ lập lịch ở trên,
 không dùng chat template, sinh 64 token greedy). Sáu lượt chạy liên tiếp theo thứ
 tự trong bảng (native, graph, graph, native, native, graph) để trạng thái GPU

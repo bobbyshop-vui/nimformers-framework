@@ -65,7 +65,7 @@ initzero scratch
 The loader validates its backend and byte size. `initzero BUFFER` initializes
 a graph buffer to zero. Each directive applies to a base buffer and is its sole
 initializer. File-backed initializers for other buffers use the original
-`checkpoint`. See [Codestral FIR on Vulkan](../docs/fir-script-lift.md#codestral-on-vulkan).
+`checkpoint`. See [Codestral FIR on Vulkan](../docs/en/fir-script-lift.md#codestral-on-vulkan).
 
 ### Script checkpoint loading
 
@@ -208,7 +208,7 @@ programs use static offsets (`dynamicOffsets=false`); rebuild for new addresses.
 `VmProgram`; `firMicroKey` returns the registry name, suitable as a JIT tag (the
 JIT key also hashes the program). GPU callers can pass the program to
 `jit_vm.dispatchProgram`, bind the arena and parameters, and launch the returned
-geometry. See [the existing API](../docs/microkernel-api.md).
+geometry. See [the existing API](../docs/en/microkernel-api.md).
 
 External entries contain callable adapters and their backend symbol names:
 `m3.gemv_q4` invokes `backend.beMatmulQ4` with `M=1` (the backend's grouped Q4
@@ -280,14 +280,14 @@ offsets), including a custom registry operation selected by the graph.
 
 A model file with `runtime graph` is run by the generic graph executor. Config
 integers become symbols automatically; `sym`, `epsilon`, `require`, `prefix` and the
-`input:`/`output:` buffer roles (see `docs/fir.md`) let the file declare everything
+`input:`/`output:` buffer roles (see `docs/en/fir.md`) let the file declare everything
 that is model-specific, including its own config checks. `models/gpt2-125m/model.fir`
 is the worked example. Linear weights are `[input,output]`; biases are explicit
 nodes; the head can reference the embedding table with `fir.linear_t`.
 
 `fir_graph_kernels.bybylang` registers only the ext entries `fir.embedding`, `fir.linear` and `fir.linear_t`. The micro-kernels (`g2.layernorm`, `g2.gelu_new`,
 `g2.add`, `g2.attn_decode`) are defined in `model.fir` itself with `kernel ... endkernel`
-blocks (see `docs/fir.md`): one `session_vm` `emit*` call per line, parsed by
+blocks (see `docs/en/fir.md`): one `session_vm` `emit*` call per line, parsed by
 `fir_kernel.bybylang` into a `VmProgram`. `firMicroKernel` resolves a model-defined
 kernel before a registry kernel. Rank-1 weights live in the F32 activation arena
 for VM access; `layout script` also places higher-rank non-matrix F32 weights
@@ -317,12 +317,12 @@ make formers-fir-test
 
 Linear layers are Q4 resident by default (`--fir-f32` selects the fp32 reference) and
 one decode step is one GPU session. `q4t` keeps Llama-style `[out,in]` weights in
-the same resident Q4 form. See [`docs/fir.md`](../docs/fir.md) for measured
+the same resident Q4 form. See [`docs/en/fir.md`](../docs/en/fir.md) for measured
 speed, Q4 quality and the offline HF comparison commands.
 
 ## Trace lifter
 
-`docs/fir-script-lift.md` describes `fprobe 2` and the compiler that rebuilds
+`docs/en/fir-script-lift.md` describes `fprobe 2` and the compiler that rebuilds
 `model.fir` from a recorded decode step (`../formers.n/firlift/`). The graph
 runner can run the result directly: the GPT-2 125M round trip reproduces the
 hand-written file's structure and 24 greedy tokens, and the TinyLlama core trace

@@ -75,7 +75,7 @@ Native resident prefill and the Codestral Vulkan recorder share a default
 512-row micro-batch. `formers-cli` sends the final prompt token through decode
 to produce logits. A 247-token prompt therefore typically records one 246-row
 phase. FIR replay uses those exact batch widths. See
-[Codestral on Vulkan](../../docs/fir-script-lift.md#codestral-on-vulkan).
+[Codestral on Vulkan](../../docs/en/fir-script-lift.md#codestral-on-vulkan).
 
 The prefill copies the Mamba parameters (`convW|convB`, `aLog|dSkip|dtBias|normW`) out of the
 decode work buffer. That buffer aligns every region to 64 floats, so the regions are adjacent only
